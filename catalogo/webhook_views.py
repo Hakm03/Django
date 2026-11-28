@@ -26,6 +26,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from productos.models import Producto
+from reportes.signals import invalidar_dashboard   # W19
 from ventas.models import Pedido
 from ventas.tasks import enviar_confirmacion_pedido   # W16
 
@@ -115,6 +116,8 @@ def _manejar_pago_exitoso(payment_intent: dict) -> None:
         _descontar_stock(pedido)
 
     logger.info('Pedido %s actualizado a "pagado".', pedido.numero_pedido)
+    # W19: update() no dispara señales → el dashboard se invalida a mano.
+    invalidar_dashboard()
 
     # W16: encolar la confirmación. Solo llegamos aquí en el PRIMER cambio a
     # 'pagado' (eventos duplicados salen arriba), y se hace fuera de la
@@ -142,6 +145,7 @@ def _manejar_pago_fallido(payment_intent: dict) -> None:
     )
     if cambiadas:
         logger.info('Pedido %s cancelado por pago fallido.', pedido_id)
+        invalidar_dashboard()   # W19: cambia "pedidos sin pagar"
     else:
         logger.info('Pedido %s no estaba pendiente — sin cambios.', pedido_id)
 

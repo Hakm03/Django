@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block nav_reportes %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+    @media (max-width: 1000px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 640px)  { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-tile {
+        background: var(--clr-surface);
+        border: 1px solid var(--clr-border);
+        border-radius: 10px;
+        padding: 1.1rem .8rem;
+        text-align: center;
+        box-shadow: var(--shadow-sm);
+    }
+    .kpi-tile .valor {
+        font-size: 1.45rem;
+        font-weight: 700;
+        color: var(--clr-navy);
+        font-variant-numeric: tabular-nums;
+        word-break: break-word;
+    }
+    [data-theme="dark"] .kpi-tile .valor { color: var(--clr-sky); }
+    .kpi-tile.gold .valor { color: var(--clr-gold); }
+    .kpi-tile .etiqueta {
+        font-size: .74rem;
+        color: var(--clr-muted);
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        margin-top: .3rem;
+    }
+    .kpi-tile.alerta { border-color: var(--clr-danger); }
+    .kpi-tile.alerta .valor { color: var(--clr-danger); }
+    .chart-card {
+        background: var(--clr-surface);
+        border: 1px solid var(--clr-border);
+        border-radius: 12px;
+        padding: 1.25rem;
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 1.5rem;
+    }
+    .chart-card h4 {
+        font-family: 'Playfair Display', serif;
+        font-size: 1.05rem;
+        color: var(--clr-navy);
+        margin: 0 0 1rem;
+    }
+    [data-theme="dark"] .chart-card h4 { color: var(--clr-sky); }
+    .chart-vacio {
+        color: var(--clr-muted);
+        font-size: .9rem;
+        text-align: center;
+        padding: 2.5rem 0;
+    }
+    .cache-badge {
+        font-size: .72rem;
+        color: var(--clr-muted);
+        background: var(--clr-ice);
+        padding: .2rem .6rem;
+        border-radius: 12px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="erp-page-title">
+    <h2>📊 Dashboard</h2>
+    <span class="cache-badge ms-auto"
+          title="Las cifras se recalculan cada {{ cache_ttl_minutos }} minutos">
+        ⚡ Actualizado {{ calculado_en }} · se renueva cada {{ cache_ttl_minutos }} min
+    </span>
+</div>
+
+<!-- ── 5 KPIs ──────────────────────────────────────────────────────── -->
+<div class="kpi-grid">
+    <div class="kpi-tile gold">
+        <div class="valor">${{ ventas_dia_total }}</div>
+        <div class="etiqueta">Ventas de hoy</div>
+    </div>
+    <div class="kpi-tile">
+        <div class="valor">{{ clientes_nuevos }}</div>
+        <div class="etiqueta">Clientes nuevos hoy</div>
+    </div>
+    <div class="kpi-tile {% if stock_critico > 0 %}alerta{% endif %}"
+         title="Productos activos con menos de {{ umbral_stock }} unidades">
+        <div class="valor">{{ stock_critico }}</div>
+        <div class="etiqueta">Stock crítico (&lt; {{ umbral_stock }})</div>
+    </div>
+    <div class="kpi-tile">
+        <div class="valor">{{ pedidos_pendientes }}</div>
+        <div class="etiqueta">Pedidos sin pagar</div>
+    </div>
+    <div class="kpi-tile gold">
+        <div class="valor">${{ revenue_mensual }}</div>
+        <div class="etiqueta">Ventas del mes</div>
+    </div>
+</div>
+<p style="color:var(--clr-muted);font-size:.8rem;margin:-.75rem 0 1.5rem;">
+    Las ventas suman la tienda en línea (pedidos pagados, enviados o entregados)
+    y las ventas internas.
+</p>
+
+<!-- ── GRÁFICA 1: últimos 7 días (línea) ──────────────────────────────── -->
+<div class="chart-card">
+    <h4>📈 Ventas de los últimos {{ dias_grafica }} días</h4>
+    <canvas id="chartVentasDias" height="90" aria-label="Ventas por día" role="img"></canvas>
+</div>
+
+<div class="row">
+    <!-- ── GRÁFICA 2: top 5 productos (barras) ─────────────────────── -->
+    <div class="col-md-7">
+        <div class="chart-card">
+            <h4>🏆 Top 5 productos · últimos {{ dias_ranking }} días</h4>
+            {% if chart_productos.labels %}
+                <canvas id="chartTopProductos" height="180"
+                        aria-label="Top 5 productos por ingreso" role="img"></canvas>
+            {% else %}
+                <div class="chart-vacio">Aún no hay ventas en este periodo.</div>
+            {% endif %}
+        </div>
+    </div>
+    <!-- ── GRÁFICA 3: ventas por categoría (dona) ──────────────────── -->
+    <div class="col-md-5">
+        <div class="chart-card">
+            <h4>🍩 Ventas por categoría · últimos {{ dias_ranking }} días</h4>
+            {% if chart_categorias.labels %}
+                <canvas id="chartCategorias" height="180"
+                        aria-label="Ventas por categoría" role="img"></canvas>
+            {% else %}
+                <div class="chart-vacio">Aún no hay ventas en este periodo.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{# json_script escapa los datos de forma segura (nombres con comillas, <script>, etc.) #}
+{{ chart_dias|json_script:"datos-dias" }}
+{{ chart_productos|json_script:"datos-productos" }}
+{{ chart_categorias|json_script:"datos-categorias" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    'use strict';
+    if (typeof Chart === 'undefined') { return; }   // CDN caído: KPIs siguen visibles
+
+    function leer(id) {
+        return JSON.parse(document.getElementById(id).textContent);
+    }
+    function token(nombre) {
+        return getComputedStyle(document.documentElement)
+            .getPropertyValue(nombre).trim();
+    }
+    function dinero(v) {
+        return '$' + Number(v).toLocaleString('es-MX', { maximumFractionDigits: 0 });
+    }
+    // Paleta Fable 5 AzulERP leída de los tokens de base.html (cambia con el tema)
+    function paleta() {
+        return ['--clr-gold', '--clr-sky', '--clr-royal', '--clr-amber',
+                '--clr-ok', '--clr-navy', '--clr-danger'].map(token);
+    }
+
+    const datos = {
+        dias:       leer('datos-dias'),
+        productos:  leer('datos-productos'),
+        categorias: leer('datos-categorias'),
+    };
+    let graficas = [];
+
+    function dibujar() {
+        graficas.forEach(function (g) { g.destroy(); });
+        graficas = [];
+        Chart.defaults.color = token('--clr-muted');
+        Chart.defaults.borderColor = token('--clr-border');
+        Chart.defaults.font.family = "'Inter','Segoe UI',sans-serif";
+        const colores = paleta();
+
+        graficas.push(new Chart(document.getElementById('chartVentasDias'), {
+            type: 'line',
+            data: {
+                labels: datos.dias.labels,
+                datasets: [{
+                    label: 'Ventas',
+                    data: datos.dias.data,
+                    borderColor: token('--clr-gold'),
+                    backgroundColor: 'rgba(184,134,11,.14)',
+                    pointBackgroundColor: token('--clr-sky'),
+                    tension: .3,
+                    fill: true,
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: function (c) { return dinero(c.parsed.y); } } }
+                },
+                scales: { y: { beginAtZero: true, ticks: { callback: dinero } } }
+            }
+        }));
+
+        const lienzoTop = document.getElementById('chartTopProductos');
+        if (lienzoTop) {
+            graficas.push(new Chart(lienzoTop, {
+                type: 'bar',
+                data: {
+                    labels: datos.productos.labels,
+                    datasets: [{
+                        label: 'Ingreso',
+                        data: datos.productos.data,
+                        backgroundColor: colores,
+                        borderRadius: 6,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    indexAxis: 'y',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: { label: function (c) { return dinero(c.parsed.x); } } }
+                    },
+                    scales: { x: { beginAtZero: true, ticks: { callback: dinero } } }
+                }
+            }));
+        }
+
+        const lienzoCat = document.getElementById('chartCategorias');
+        if (lienzoCat) {
+            graficas.push(new Chart(lienzoCat, {
+                type: 'doughnut',
+                data: {
+                    labels: datos.categorias.labels,
+                    datasets: [{
+                        data: datos.categorias.data,
+                        backgroundColor: colores,
+                        borderWidth: 2,
+                        borderColor: token('--clr-surface'),
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { font: { size: 11 } } },
+                        tooltip: { callbacks: { label: function (c) {
+                            return c.label + ': ' + dinero(c.parsed); } } }
+                    }
+                }
+            }));
+        }
+    }
+
+    dibujar();
+    // El botón 🌙/☀️ de base.html cambia data-theme: se redibuja con los nuevos colores.
+    new MutationObserver(dibujar).observe(document.documentElement,
+        { attributes: true, attributeFilter: ['data-theme'] });
+})();
+</script>
+{% endblock %}

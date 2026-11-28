@@ -331,3 +331,27 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 CELERY_BEAT_TIMEZONE = TIME_ZONE   # horas en México, no en UTC
+
+# ─── W19: Caché (dashboard de KPIs) ───────────────────────────────────────
+# Redis DB /1, separada del broker de Celery (/0): así un cache.clear() nunca
+# borra tareas en cola. Django 5.2 trae el backend de Redis (sin django-redis).
+# REDIS_CACHE_URL vacía (laboratorio sin Docker) o tests → caché en memoria,
+# así el dashboard nunca da error 500 por no tener Redis encendido.
+REDIS_CACHE_URL = env('REDIS_CACHE_URL', default='')
+
+if REDIS_CACHE_URL and 'test' not in sys.argv:
+    CACHES = {
+        'default': {
+            'BACKEND':    'django.core.cache.backends.redis.RedisCache',
+            'LOCATION':   REDIS_CACHE_URL,      # termina en /1
+            'TIMEOUT':    300,                  # 5 minutos por defecto
+            'KEY_PREFIX': 'erp',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND':  'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'erp-local',
+        }
+    }

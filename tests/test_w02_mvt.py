@@ -49,11 +49,13 @@ class TemplatesRenderTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'ventas/lista.html')
 
-    def test_reportes_usa_template_correcto(self):
-        """La vista de reportes debe usar reportes/index.html."""
+    def test_reportes_requiere_login(self):
+        """W19: /reportes/ ya no es el placeholder de W02 sino el dashboard,
+        que muestra dinero del negocio → sin sesión redirige al login.
+        (Los tests del dashboard con sesión están en test_w19_dashboard.)"""
         response = self.client.get(reverse('reportes:inicio'))
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, 'reportes/index.html')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/accounts/login/', response['Location'])
 
 
 class ContextoBienvenidaTest(TestCase):
