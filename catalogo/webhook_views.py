@@ -99,10 +99,13 @@ def _manejar_pago_exitoso(payment_intent: dict) -> None:
         return
 
     with transaction.atomic():
+        # Solo pasa a 'pagado' desde 'pendiente' (o 'cancelado': el cliente
+        # pagó un intento viejo y el dinero sí entró). Un pedido ya enviado o
+        # entregado NO regresa a 'pagado' ni vuelve a descontar stock si Stripe
+        # reenvía el evento días después.
         cambiadas = (
             Pedido.objects
-            .filter(pk=pedido.pk)
-            .exclude(estado='pagado')
+            .filter(pk=pedido.pk, estado__in=('pendiente', 'cancelado'))
             .update(estado='pagado')
         )
         if not cambiadas:

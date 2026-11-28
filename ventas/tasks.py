@@ -74,6 +74,13 @@ def enviar_confirmacion_pedido(self, pedido_id: int) -> dict:
                     'enviado; se omite.', pedido.numero_pedido)
         return {'estado': 'omitido', 'pedido_id': pedido_id}
 
+    # El recibo dice "Recibimos el pago": nunca para un pedido sin cobrar.
+    if pedido.estado not in ESTADOS_COBRADOS:
+        logger.warning('[Tarea enviar_confirmacion] Pedido %s en estado %s: '
+                       'sin pago confirmado, no se envía recibo.',
+                       pedido.numero_pedido, pedido.estado)
+        return {'estado': 'no_pagado', 'pedido_id': pedido_id}
+
     destino = pedido.cliente.correo
     if not destino:
         logger.warning('[Tarea enviar_confirmacion] Pedido %s: el cliente '
