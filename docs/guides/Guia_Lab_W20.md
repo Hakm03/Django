@@ -17,6 +17,87 @@
 
 ---
 
+## ⚠️ CORRECCIONES PARA ESTE PROYECTO (revisión 2026-11-27) — leer ANTES de empezar
+
+> Aplican también las **reglas generales (sección A) de la Guía W19**: PowerShell,
+> rama `w20`, sin `git push origin main` y `docs/plain/` para los sprints.
+> Las correcciones de W19 (permiso `ventas.view_pedido` y caché con plan B)
+> deben estar hechas. Lo marcado *(corregido abajo)* ya se arregló en el texto.
+
+1. **PDF con una librería que no tienes (Parte 4)** *(corregido abajo)*. La guía
+   usa `xhtml2pdf`, que no está en `requirements.txt`. Tu proyecto genera PDF con
+   **WeasyPrint** vía `core.pdf_utils.generar_pdf(html)`, con import dentro de la
+   función y respuesta **503** si WeasyPrint no está, igual que en
+   `productos/views.py::_respuesta_pdf`. Pon un tope de filas al PDF
+   (p. ej. `MAX_FILAS_PDF = 500`): WeasyPrint consume mucha RAM y Render Free
+   tiene 512 MB. Más filas → sugiere Excel.
+
+2. **Inyección de fórmulas en Excel (Parte 4).** La guía escribe nombres de
+   cliente y producto sin `data_type = 's'` (regla del CLAUDE.md). Un cliente
+   llamado `=HYPERLINK(...)` se ejecutaría en Excel. Reutiliza `_celda_texto`
+   de `productos/views.py`. Mejor aún: muévela a un módulo común, como
+   `core/excel_utils.py`, y que la importen productos y reportes.
+
+3. **El reporte deja fuera la tienda en línea (Partes 1 y 3).** `VentaReporteFilter`
+   solo lee `Venta` (ventas internas), pero el checkout crea `Pedido`. Un
+   "reporte de ventas" sin las compras web está incompleto e incoherente con
+   el dashboard y W18. **Recomendado:** parámetro `canal=internas|online`.
+   - `internas` → `VentaReporteFilter`, tal como está.
+   - `online` → nuevo `PedidoReporteFilter` (rango sobre `fecha_pedido`,
+     `cliente`, `estado`). El total sale de `total_pagado` y los productos de `items_snapshot`.
+   - Las exportaciones y `ExportacionReporte.filtros` guardan también el `canal`.
+
+4. **Cualquiera puede descargar los reportes (Partes 6 y 7).** `exportacion.archivo.url`
+   apunta a `/media/exportaciones/...`, que se sirve **sin login**: quien tenga
+   el enlace baja todas tus ventas. En Render es peor:
+   - el disco es efímero y el archivo se pierde al reiniciar o redesplegar;
+   - si activas S3, `settings_prod.py` usa URLs públicas sin firma
+     (`AWS_QUERYSTRING_AUTH = False`).
+
+   **Haz esto:**
+   - Agrega la vista `descargar_exportacion(request, exportacion_id)` con
+     `@login_required`, `get_object_or_404(..., usuario=request.user)` y `FileResponse`.
+   - El correo y la página de espera enlazan a **esa vista**, nunca a `archivo.url`.
+   - Opcional: una tarea Beat que borre exportaciones con más de 24 h.
+
+5. **`SITE_DOMAIN` duplica algo que ya existe (Parte 6)** *(corregido abajo)*.
+   W18 ya definió `SITE_URL` en `core/settings.py` (Render inyecta
+   `RENDER_EXTERNAL_URL`). Usa `settings.SITE_URL` y **no** agregues `SITE_DOMAIN`.
+   En los tests usa `@override_settings(SITE_URL='https://test.local')` o el test del correo fallará.
+
+6. **Usuarios sin correo (Parte 6).** El registro no exige email. Si
+   `usuario.email` está vacío, no envíes nada: deja el aviso en la página de
+   espera y regístralo en el log. Si no, `send()` falla con destinatario vacío.
+
+7. **Permisos (Partes 3 y 5).** El reporte y la exportación llevan el mismo
+   permiso que el dashboard: `PermissionRequiredMixin` /
+   `@permission_required('ventas.view_pedido', raise_exception=True)`.
+
+8. **Detalles que rompen o confunden:**
+   - Valida `formato`: solo `excel` o `pdf`; cualquier otro valor → 400.
+   - Filtro `cliente`: usa **todos** los clientes, no solo los activos; uno
+     dado de baja también tiene ventas históricas.
+   - Paginación: `request.GET.urlencode` ya trae `page`, así que repite el
+     parámetro. Quítalo en la vista (`q = request.GET.copy(); q.pop('page', None)`)
+     y pasa `q.urlencode` al template.
+   - Imports: hacen falta `messages`, `HttpResponse` y `PermissionRequiredMixin`;
+     `reverse` no se usa.
+   - Migración: con `--name exportacion_reporte_inicial` el archivo se llama
+     `0001_exportacion_reporte_inicial.py`, no `0001_initial.py` como dice la salida esperada.
+   - Página de espera: mientras esté pendiente, que se recargue sola cada 10 s
+     (`<meta http-equiv="refresh" content="10">` solo en ese estado).
+   - En local sin Redis, Celery está en modo EAGER: `.delay()` corre dentro de
+     la petición. Es normal; la ruta asíncrona real solo se ve con Redis o en Render.
+
+9. **Tests (Parte 8).** Los de PDF llevan `@skipUnless(HAY_WEASYPRINT, ...)` como en
+   `tests/test_w12_documentos.py`, más un test del 503 sin WeasyPrint. Los
+   usuarios de prueba necesitan el permiso `view_pedido`. Agrega tests para:
+   descarga protegida (otro usuario → 404, sin sesión → login), `canal=online`,
+   formato inválido → 400 y celda de texto en Excel con `data_type == 's'`.
+   Cifras: base = total real al cerrar W19, no 179/187.
+
+---
+
 ## Respuesta a la tarea de investigación de W19
 
 > **¿Cómo se integra `FilterSet` con una `ListView` existente?**
@@ -119,7 +200,7 @@ python manage.py check
 python manage.py test tests --verbosity=0
 ```
 
-**Resultado esperado:** `System check identified no issues` · `Ran 179 tests … OK`
+**Resultado esperado:** `System check identified no issues` · `Ran <total real al cerrar W19> tests … OK`
 
 ---
 
@@ -594,10 +675,13 @@ def generar_pdf_ventas(queryset, contexto_extra: dict | None = None) -> io.Bytes
     Returns:
         io.BytesIO con el contenido del archivo .pdf.
     """
-    from xhtml2pdf import pisa
+    # PDF con WeasyPrint (import perezoso, regla del proyecto). Si WeasyPrint
+    # no está (Windows sin Docker), generar_pdf lanza ImportError/OSError y la
+    # vista responde 503, igual que productos/views.py::_respuesta_pdf.
     from django.template.loader import render_to_string
 
     from configuracion.models import ConfiguracionERP
+    from core.pdf_utils import generar_pdf
 
     ventas = list(queryset)
     total_general = sum(
@@ -616,14 +700,7 @@ def generar_pdf_ventas(queryset, contexto_extra: dict | None = None) -> io.Bytes
         'reportes/reporte_ventas_pdf.html', contexto
     )
 
-    buffer    = io.BytesIO()
-    resultado = pisa.CreatePDF(src=html_string, dest=buffer)
-
-    if resultado.err:
-        raise RuntimeError(f'Error al generar PDF: {resultado.err}')
-
-    buffer.seek(0)
-    return buffer
+    return io.BytesIO(generar_pdf(html_string))
 ```
 
 ---
@@ -904,12 +981,17 @@ def _enviar_correo_exportacion_lista(exportacion: 'ExportacionReporte') -> None:
     Args:
         exportacion: instancia de ExportacionReporte con archivo guardado.
     """
-    # Las tareas Celery no tienen 'request', por lo que el dominio
-    # debe construirse desde una constante de configuración.
-    dominio = getattr(
-        settings, 'SITE_DOMAIN', 'https://erp-django-utec.onrender.com'
-    )
-    url_descarga = f'{dominio}{exportacion.archivo.url}'
+    # Las tareas Celery no tienen 'request': el dominio sale de SITE_URL (W18).
+    # El enlace apunta a la vista PROTEGIDA de descarga, nunca a archivo.url.
+    from django.urls import reverse
+
+    if not exportacion.usuario.email:
+        logger.warning('[exportacion_async] Usuario %s sin correo; '
+                       'el enlace queda solo en la página de espera.',
+                       exportacion.usuario_id)
+        return
+    url_descarga = settings.SITE_URL.rstrip('/') + reverse(
+        'reportes:descargar_exportacion', args=[exportacion.pk])
 
     mensaje = EmailMultiAlternatives(
         subject    = f'Tu reporte de ventas está listo (#{exportacion.pk})',
@@ -937,17 +1019,11 @@ def _enviar_correo_exportacion_lista(exportacion: 'ExportacionReporte') -> None:
         )
 ```
 
-### 6.2 Agregar `SITE_DOMAIN` a `settings.py`
+### 6.2 Dominio de los enlaces: usar `SITE_URL` (ya existe desde W18)
 
-```python
-# core/settings.py — agregar cerca de ALLOWED_HOSTS:
-SITE_DOMAIN = env('SITE_DOMAIN', default='http://127.0.0.1:8000')
-```
-
-```bash
-# .env.example — agregar:
-SITE_DOMAIN=https://erp-django-utec.onrender.com
-```
+No se agrega nada a `settings.py`. `SITE_URL` ya está definido y en Render se
+llena solo con `RENDER_EXTERNAL_URL`. En local, si quieres enlaces completos,
+pon `SITE_URL=http://127.0.0.1:8000` en tu `.env` (no se sube a GitHub).
 
 ---
 
@@ -1325,8 +1401,8 @@ git status
 ::   tests/test_w20_reportes.py
 ::   sprint6_planning.md
 
-git commit -m "Sprint 6 W20: reportes filtrables + exportacion sync/async + 187 tests OK"
-git push origin main
+git commit -m "W20: reportes filtrables + exportacion sync/async"
+# NO hacer push a main: el merge lo decides tú al cerrar la guía (rama w20).
 ```
 
 ### Ejecutar `finalizar_sesion.bat`

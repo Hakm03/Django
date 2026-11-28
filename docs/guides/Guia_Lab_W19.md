@@ -17,6 +17,105 @@
 
 ---
 
+## ⚠️ CORRECCIONES PARA ESTE PROYECTO (revisión 2026-11-27) — leer ANTES de empezar
+
+> Esta guía se escribió para un proyecto genérico (Django 4.2, 171 tests,
+> comandos `cmd`). Tu proyecto real es distinto. **Si algo de abajo choca con
+> el cuerpo de la guía, manda esta sección.** Lo marcado *(corregido abajo)* ya
+> se arregló dentro del texto.
+
+### A. Reglas generales (aplican a W19, W20 y W21)
+
+| La guía dice | En tu proyecto |
+|---|---|
+| Django 4.2, `Ran 171 tests` | Django **5.2.18**. Base real al salir de W18: **`Ran 321 tests … OK (skipped=5)`**. Anota el número real al terminar cada guía. |
+| Comandos `cmd` (`::`, `.bat`) | Usa **PowerShell** (`#` para comentarios). `E:\iniciar_sesion.bat` y `E:\finalizar_sesion.bat` sí se siguen usando. |
+| `git push origin main` | **Prohibido.** Trabaja en la rama `w19` (creada desde `main`). El merge a `main` lo haces tú al cerrar la guía. |
+| `sprint6_planning.md` en la raíz | Va en **`docs/plain/sprint6_planning.md`**. |
+
+### B. Errores de W19 y cómo corregirlos
+
+1. **Caché sin plan B (Parte 1)** *(corregido abajo)*. Con `LOCATION` apuntando a
+   `localhost:6379`, si Redis no está encendido el dashboard da **error 500**.
+   `OPTIONS: {'db': 1}` sobra (el `/1` ya va en la URL). Ahora: si
+   `REDIS_CACHE_URL` está vacía o se corren tests, se usa `LocMemCache`.
+   - En Render: `REDIS_CACHE_URL` = tu Internal Key Value URL con `/1` al final.
+     Agregarla a `render.yaml` como `sync: false` **requiere confirmación Sí/No**.
+     Si Render no acepta la base `/1`, déjala vacía y queda la caché en memoria.
+
+2. **Cualquiera ve el dinero del negocio (Parte 3).** El registro de allauth está
+   abierto: cualquiera crea una cuenta y con `LoginRequiredMixin` vería ventas y
+   revenue. Usa permiso:
+   ```python
+   from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+
+   class DashboardView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+       permission_required = 'ventas.view_pedido'   # solo Gerente y superusuario
+   ```
+   Sin sesión → redirige al login. Con sesión pero sin permiso → 403.
+   En los tests, dale el permiso al usuario
+   (`user.user_permissions.add(Permission.objects.get(codename='view_pedido'))`).
+
+3. **KPIs que no cuadran con tu reporte W18 (Parte 2).** La guía:
+   - solo cuenta `estado='pagado'`, pero un pedido **enviado** o **entregado**
+     también está cobrado. Usa `from ventas.tasks import ESTADOS_COBRADOS` y
+     `estado__in=ESTADOS_COBRADOS`;
+   - ignora las **ventas internas** (`Venta` / `DetalleVenta`), que el reporte
+     de W18 sí suma. "Ventas de hoy" y "Revenue del mes" deben ser
+     *pedidos cobrados + ventas internas*, igual que `reporte_ventas_diario`;
+   - en "Top 5 productos" y "Ventas por categoría" solo lee `DetalleVenta`,
+     pero **el checkout crea `Pedido`, nunca `Venta`**, así que las compras de la
+     tienda no saldrían. Hay que sumar también `Pedido.items_snapshot`, como ya
+     hace `_top_productos_del_dia` en `ventas/tasks.py`.
+   - **Recomendado:** mueve esa lógica a `ventas/metricas.py` (por ejemplo
+     `top_productos(desde, hasta, n=5)` y `monto_vendido(desde, hasta)`) y úsala
+     en el dashboard **y** en la tarea de W18. Los tests de W18 deben seguir pasando.
+   - Gráfica de 7 días: en vez de 7 consultas en un `for`, una sola con
+     `TruncDate('fecha_pedido')` + `annotate(Sum(...))`. Rellena con 0 los días sin ventas.
+   - Formatea el dinero con `f'{monto:.2f}'`, no con `str()`.
+
+4. **El test de W02 se va a romper (Parte 5).** `tests/test_w02_mvt.py`
+   (`test_reportes_usa_template_correcto`) espera `reportes/index.html` y 200 sin
+   login. Al cambiar `/reportes/` por el dashboard, actualiza ese test para que
+   espere la redirección al login. Avísalo en el commit. Borra
+   `reportes/templates/reportes/index.html` y la vista `index` cuando ya nada los use.
+
+5. **JSON en el template (Parte 4).** En vez de
+   `JSON.parse('{{ x|escapejs }}')`, usa el filtro nativo de Django, más seguro y simple:
+   ```html
+   {{ chart_dias|json_script:"datos-dias" }}
+   <script>const datosDias = JSON.parse(document.getElementById('datos-dias').textContent);</script>
+   ```
+   Así la vista pasa los dicts tal cual, sin `json.dumps`.
+
+6. **Modo oscuro roto en las gráficas (Parte 4).** Chart.js no lee tus variables
+   CSS: el texto sale gris oscuro, el borde de la dona `#FFFFFF` y el azul
+   `#0A2342` casi no se ven en fondo oscuro. Lee los colores al cargar:
+   ```js
+   const css = getComputedStyle(document.documentElement);
+   Chart.defaults.color = css.getPropertyValue('--clr-text').trim();
+   Chart.defaults.borderColor = css.getPropertyValue('--clr-border').trim();
+   // dona: borderColor: css.getPropertyValue('--clr-surface').trim()
+   ```
+   Si el usuario cambia de tema con el botón, recarga las gráficas o la página.
+
+7. **`get_or_set()` no es atómico (Parte 3.2).** La guía dice que evita el doble
+   cálculo con peticiones simultáneas. **Es falso:** con Redis hace `get` y
+   luego `add`. Es más corto, pero no protege de carreras. Para un dashboard
+   da igual; solo no lo afirmes en la Review.
+
+8. **Tests que no prueban la vista (Parte 6).** `test_segunda_llamada_no_recalcula`
+   llama a `cache.get_or_set` con el mock, así que prueba Django y no tu vista.
+   Mejor: `patch('reportes.views._calcular_kpis', wraps=...)`, luego **dos GET** a
+   `/reportes/` y `call_count == 1`. La guía dice "8 tests" pero escribe 9.
+   Agrega también un test de 403 para un usuario sin permiso.
+
+9. **Datos desfasados (reflexión final).** Con 5 min de caché, una venta nueva no
+   se ve al momento. Mejora opcional para el menú de cierre: `cache.delete(CACHE_KEY_DASHBOARD)`
+   en el webhook al confirmar el pago y en `post_save` de `DetalleVenta`.
+
+---
+
 ## Respuesta a la tarea de investigación de W18
 
 > **¿Cómo se configura Redis como backend de caché en Django 4.2?**
@@ -127,7 +226,7 @@ python manage.py check
 python manage.py test tests --verbosity=0
 ```
 
-**Resultado esperado:** `System check identified no issues` · `Ran 171 tests … OK`
+**Resultado esperado:** `System check identified no issues` · `Ran 321 tests … OK (skipped=5)`
 
 ---
 
@@ -193,19 +292,31 @@ Agregar después del bloque `CELERY_BEAT_SCHEDULE`:
 ```python
 # core/settings.py — agregar:
 
-# ── CACHÉ — Redis (DB separada del broker Celery) ──────────────────────────
-# Django 4.2 incluye backend nativo de Redis (no requiere django-redis)
-CACHES = {
-    'default': {
-        'BACKEND':  'django.core.cache.backends.redis.RedisCache',
-        'LOCATION': env('REDIS_CACHE_URL', default='redis://localhost:6379/1'),
-        'TIMEOUT':  300,   # 5 minutos por defecto
-        'OPTIONS': {
-            'db': 1,   # DB 1: separada de Celery (DB 0)
+# ── CACHÉ (W19) — Redis DB /1, separada del broker de Celery (/0) ─────────
+# Django 5.2 trae backend nativo de Redis (no requiere django-redis).
+# REDIS_CACHE_URL vacía (laboratorio sin Docker) o tests → caché en memoria,
+# así el dashboard nunca da 500 por no tener Redis encendido.
+REDIS_CACHE_URL = env('REDIS_CACHE_URL', default='')
+
+if REDIS_CACHE_URL and 'test' not in sys.argv:
+    CACHES = {
+        'default': {
+            'BACKEND':    'django.core.cache.backends.redis.RedisCache',
+            'LOCATION':   REDIS_CACHE_URL,      # termina en /1
+            'TIMEOUT':    300,                  # 5 minutos por defecto
+            'KEY_PREFIX': 'erp',
         }
     }
-}
+else:
+    CACHES = {
+        'default': {
+            'BACKEND':  'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'erp-local',
+        }
+    }
 ```
+
+> `sys` ya está importado al inicio de `core/settings.py`.
 
 ### 1.3 Actualizar `.env.example`
 
@@ -928,7 +1039,7 @@ OK
 python manage.py test tests --verbosity=0
 ```
 
-**Resultado esperado:** `Ran 179 tests in X.XXXs · OK` (171 + 8)
+**Resultado esperado:** `Ran 3xx tests … OK` (los 321 de W18 + los nuevos de W19; anota el número real)
 
 ---
 
@@ -966,8 +1077,8 @@ git status
 ::   tests/test_w19_dashboard.py
 ::   sprint6_planning.md
 
-git commit -m "Sprint 6 W19: Dashboard KPIs + Chart.js + caché Redis + 179 tests OK"
-git push origin main
+git commit -m "W19: Dashboard KPIs + Chart.js + caché Redis"
+# NO hacer push a main: el merge lo decides tú al cerrar la guía (rama w19).
 ```
 
 ### Ejecutar `finalizar_sesion.bat`

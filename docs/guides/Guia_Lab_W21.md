@@ -17,6 +17,85 @@
 
 ---
 
+## ⚠️ CORRECCIONES PARA ESTE PROYECTO (revisión 2026-11-27) — leer ANTES de empezar
+
+> Aplican también las **reglas generales (sección A) de la Guía W19**: PowerShell,
+> rama `w21`, sin `git push origin main`, y los sprints en `docs/plain/`.
+> La ficha va en `docs/fichas/`. Lo marcado *(corregido abajo)* ya se arregló en el texto.
+
+1. **Versión incompatible y `pip freeze` prohibido (Parte 1)** *(corregido abajo)*.
+   `django-simple-history==3.5.0` no soporta Django 5.2; el soporte llegó en la
+   3.8.0. Usa **`django-simple-history==3.10.1`**. Instalar requiere tu
+   autorización (Protocolo de Parada). **Nunca** `pip freeze > requirements.txt`:
+   en PowerShell genera UTF-16 y fija todo tu entorno. Agrega la línea a mano.
+
+2. **No copies la lista entera de `INSTALLED_APPS` (Parte 1.2)** *(corregido abajo)*.
+   La de la guía no coincide con la tuya: trae `'anymail'` y le falta `'core'`.
+   Si la pegas, rompes `crear_grupos`. Solo agrega `'simple_history',` después
+   de `'django_filters',`. El middleware sí se agrega al final de `MIDDLEWARE`.
+
+3. **Ajuste inventado (Parte 1.4)** *(corregido abajo)*.
+   `SIMPLE_HISTORY_HISTORY_CHANGE_REASON_CONTEXT_VARIABLE` **no existe**. Solo
+   queda `SIMPLE_HISTORY_REVERT_DISABLED = True`.
+
+4. **Números de migración equivocados (Parte 3)** *(corregido abajo)*. `productos` ya
+   tiene hasta `0004_alter_producto_imagen`, así que la nueva es **`0005_historico_producto.py`**.
+   `ventas` tiene hasta `0004_pedido_correo_enviado`, así que la nueva es
+   **`0005_historico_venta_pedido.py`** (o `0005_historico_pedido.py`, ver punto 6).
+   Es una migración nueva: **no edites** las existentes.
+
+5. **El botón "History" del admin NO aparece solo (Parte 6.3).** Hay que heredar de
+   `SimpleHistoryAdmin`:
+   ```python
+   from simple_history.admin import SimpleHistoryAdmin
+
+   @admin.register(Producto)
+   class ProductoAdmin(SimpleHistoryAdmin):   # antes: admin.ModelAdmin
+   ```
+   Haz lo mismo en el admin de `Pedido`. Revisa en el navegador que se vea bien con Jazzmin.
+
+6. **`HistoricalRecords` en `Venta` casi no sirve (Parte 2.2).** `Venta` solo
+   tiene `cliente` y `fecha`, y su total es una `@property`, así que el
+   historial no registraría nada útil. **Recomendado:** historial solo en
+   **`Producto`** y **`Pedido`**.
+
+7. **`.update()` se salta el historial (punto importante).** simple_history solo
+   registra `save()` y `delete()`. Tu proyecto cambia datos con `.update()`
+   (atómico, a propósito) en varios sitios:
+   - `catalogo/webhook_views.py`: `Pedido ... .update(estado='pagado')` y
+     `.update(estado='cancelado')`. **Precisamente lo que se quería auditar no
+     quedaría registrado**;
+   - `_descontar_stock`: `.update(stock=F('stock') - cantidad)`, así que las
+     bajas de stock por venta no salen en el historial;
+   - `ventas/tasks.py`: `.update(correo_enviado=True)`.
+
+   **Solución recomendada:** no toques el `.update()` condicional (es tu
+   idempotencia). Solo cuando devuelva 1 fila:
+   ```python
+   pedido.refresh_from_db()
+   pedido._change_reason = 'Stripe: pago confirmado'
+   pedido.save(update_fields=['estado'])   # escritura redundante: crea el registro '~'
+   ```
+   Cubre con tests el pago y la cancelación. Para el stock basta con explicarlo en la vista:
+   "los descuentos por venta no aparecen aquí".
+
+8. **Productos que ya existen no tienen historial.** Tras migrar, en local y en
+   Render, corre `python manage.py populate_history --auto` una sola vez para
+   crear el registro inicial (`+`) de cada producto y pedido existente.
+
+9. **Template (Parte 5).** El bloque `{% with cnt=0 %}{% for ... %}{% with cnt=cnt|add:1 %}`
+   no cuenta nada: en Django `with` no acumula. Calcula `cambios_precio` en la
+   vista (`sum(1 for r in registros if r['precio_cambio'])`) y muéstralo en el
+   segundo KPI. Además, el campo `imagen` aparecerá en los cambios: ocúltalo o
+   muéstralo como "imagen actualizada".
+
+10. **Tests (Parte 7).** La guía dice "8 tests" pero escribe 9. Agrega tests de
+    `SimpleHistoryAdmin` (GET `/admin/productos/producto/<id>/history/` → 200
+    con superusuario) y del historial del pedido al pagarlo por webhook (punto 7).
+    Cifras: base = total real al cerrar W20, no 187/195.
+
+---
+
 ## Respuesta a la tarea de investigación de W20
 
 > **¿Qué hace `HistoricalRecords` en un modelo Django?**
@@ -119,7 +198,7 @@ python manage.py check
 python manage.py test tests --verbosity=0
 ```
 
-**Resultado esperado:** `System check identified no issues` · `Ran 187 tests … OK`
+**Resultado esperado:** `System check identified no issues` · `Ran <total real al cerrar W20> tests … OK`
 
 ---
 
@@ -127,9 +206,11 @@ python manage.py test tests --verbosity=0
 
 ### 1.1 Instalar el paquete
 
-```cmd
-pip install "django-simple-history==3.5.0"
-pip freeze > requirements.txt
+```powershell
+# Requiere tu autorización (Protocolo de Parada). Con env_erp activo:
+python -m pip install "django-simple-history==3.10.1"
+# Luego agrega A MANO al final de requirements.txt (UTF-8), SIN pip freeze:
+#   django-simple-history==3.10.1
 ```
 
 Verificar:
@@ -143,35 +224,9 @@ python -c "import simple_history; print('simple_history', simple_history.__versi
 ### 1.2 Agregar a `INSTALLED_APPS` en `core/settings.py`
 
 ```python
-# core/settings.py — en INSTALLED_APPS, después de django_filters:
-INSTALLED_APPS = [
-    'jazzmin',
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
-    'django.contrib.sites',
-    # Terceros
-    'allauth',
-    'allauth.account',
-    'allauth.socialaccount',
-    'rest_framework',
-    'rest_framework.authtoken',
-    'django_filters',
-    'simple_history',          # ← agregar
-    'anymail',
-    'whitenoise.runserver_nostatic',
-    # Apps del ERP
-    'clientes',
-    'proveedores',
-    'productos',
-    'ventas',
-    'reportes',
-    'configuracion',
-    'catalogo',
-]
+# core/settings.py — en INSTALLED_APPS agrega SOLO esta línea,
+# justo después de 'django_filters', (no reemplaces la lista):
+    'simple_history',              # W21: historial de cambios
 ```
 
 ---
@@ -205,12 +260,8 @@ MIDDLEWARE = [
 # core/settings.py — agregar al final, junto a las demás configuraciones:
 
 # ── DJANGO-SIMPLE-HISTORY ──────────────────────────────────────────────────
-# No mostrar el botón "Revertir" en el admin — solo auditoria, no rollback
+# No mostrar el botón "Revertir" en el admin — solo auditoría, no rollback
 SIMPLE_HISTORY_REVERT_DISABLED = True
-
-# Número máximo de registros históricos a conservar por objeto (None = ilimitado)
-# En producción con alta actividad, considerar un límite para controlar el tamaño de la BD
-SIMPLE_HISTORY_HISTORY_CHANGE_REASON_CONTEXT_VARIABLE = 'history_change_reason'
 ```
 
 ### 1.5 Verificar
@@ -239,12 +290,7 @@ Agregar el campo `history` a la clase `Producto`, justo antes de la clase `Meta`
 ```python
 # En la clase Producto — agregar después de 'creado' y antes de class Meta:
 
-    history = HistoricalRecords(
-        verbose_name='Historial de cambios',
-        history_change_reason_field=models.TextField(null=True),
-        # Rastrear cambios de los campos más relevantes para auditoría
-        # (por defecto rastrea TODOS los campos del modelo)
-    )
+    history = HistoricalRecords(verbose_name='Historial de cambios')
 ```
 
 El modelo `Producto` con el campo en su lugar:
@@ -313,24 +359,24 @@ python manage.py makemigrations ventas    --name historico_venta_pedido
 **Resultado esperado:**
 ```
 Migrations for 'productos':
-  productos/migrations/0003_historicalproducto.py
+  productos/migrations/0005_historico_producto.py
     - Create model HistoricalProducto
 
 Migrations for 'ventas':
-  ventas/migrations/0005_historicalventa_historicalpedido.py
+  ventas/migrations/0005_historico_venta_pedido.py
     - Create model HistoricalPedido
-    - Create model HistoricalVenta
 ```
 
 ### 3.2 Aplicar las migraciones
 
-```cmd
+```powershell
 python manage.py migrate
+python manage.py populate_history --auto   # registro inicial de lo que ya existe
 ```
 
 ```
-Applying productos.0003_historicalproducto... OK
-Applying ventas.0005_historicalventa_historicalpedido... OK
+Applying productos.0005_historico_producto... OK
+Applying ventas.0005_historico_venta_pedido... OK
 ```
 
 ### 3.3 Verificar las tablas creadas
@@ -344,14 +390,16 @@ python manage.py showmigrations ventas
 productos
  [X] 0001_initial
  [X] 0002_imagen_producto
- [X] 0003_historicalproducto
+ [X] 0003_imagen_producto
+ [X] 0004_alter_producto_imagen
+ [X] 0005_historico_producto
 
 ventas
  [X] 0001_initial
  [X] 0002_validators_pedido
  [X] 0003_items_snapshot_pedido
- [X] 0004_correo_enviado_pedido
- [X] 0005_historicalventa_historicalpedido
+ [X] 0004_pedido_correo_enviado
+ [X] 0005_historico_venta_pedido
 ```
 
 ### 3.4 Inspeccionar el historial desde el shell
@@ -802,9 +850,9 @@ En la sección `erp-page-title`, junto a los botones de Editar y Eliminar:
 
 ### 6.3 Verificar el admin automático de simple_history
 
-`django-simple-history` agrega automáticamente un botón **"History"**
-en cada objeto del admin de Django. No requiere configuración adicional
-en `admin.py`.
+El botón **"History"** del admin aparece **solo** si el `ModelAdmin` hereda de
+`SimpleHistoryAdmin` (ver la corrección 5 al inicio de esta guía). Sin ese
+cambio en `productos/admin.py` y en el admin de `Pedido`, no se muestra.
 
 ```cmd
 python manage.py runserver
@@ -1220,8 +1268,8 @@ git status
 ::   sprint6_planning.md (actualizado)
 ::   fichas/espiral_07_dashboard_reportes.md
 
-git commit -m "Sprint 6 CIERRE [M7]: simple_history + historial precios + 195 tests OK + Ficha E7"
-git push origin main
+git commit -m "W21 CIERRE [M7]: simple_history + historial de precios + Ficha E7"
+# NO hacer push a main: el merge lo decides tú al cerrar la guía (rama w21).
 ```
 
 Verificar en Render:
