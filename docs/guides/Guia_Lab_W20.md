@@ -73,7 +73,13 @@
    permiso que el dashboard: `PermissionRequiredMixin` /
    `@permission_required('ventas.view_pedido', raise_exception=True)`.
 
-8. **Detalles que rompen o confunden:**
+8. **El filtro de fechas no filtra (Parte 1).** Con `RangeWidget` los parámetros
+   son `fecha_min`/`fecha_max`, pero todo lo demás (la "Respuesta a la tarea",
+   los tests) usa `fecha_after`/`fecha_before`: el rango se ignora sin dar
+   error. Usa **`django_filters.widgets.DateRangeWidget`** (sufijos
+   `_after`/`_before`). Lo detectó un test durante la implementación.
+
+9. **Detalles que rompen o confunden:**
    - Valida `formato`: solo `excel` o `pdf`; cualquier otro valor → 400.
    - Filtro `cliente`: usa **todos** los clientes, no solo los activos; uno
      dado de baja también tiene ventas históricas.
@@ -89,7 +95,7 @@
    - En local sin Redis, Celery está en modo EAGER: `.delay()` corre dentro de
      la petición. Es normal; la ruta asíncrona real solo se ve con Redis o en Render.
 
-9. **Tests (Parte 8).** Los de PDF llevan `@skipUnless(HAY_WEASYPRINT, ...)` como en
+10. **Tests (Parte 8).** Los de PDF llevan `@skipUnless(HAY_WEASYPRINT, ...)` como en
    `tests/test_w12_documentos.py`, más un test del 503 sin WeasyPrint. Los
    usuarios de prueba necesitan el permiso `view_pedido`. Agrega tests para:
    descarga protegida (otro usuario → 404, sin sesión → login), `canal=online`,

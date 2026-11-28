@@ -329,6 +329,12 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'ventas.reporte_ventas_diario',
         'schedule': crontab(hour=_rep_h, minute=_rep_m),
     },
+    # W20: los reportes exportados tienen datos de clientes; no se guardan
+    # para siempre (se borran los de más de 48 h).
+    'limpiar-exportaciones-viejas': {
+        'task':     'reportes.limpiar_exportaciones_viejas',
+        'schedule': crontab(hour=3, minute=30),
+    },
 }
 CELERY_BEAT_TIMEZONE = TIME_ZONE   # horas en México, no en UTC
 

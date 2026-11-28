@@ -53,5 +53,17 @@ reportes y el correo diario.
 | `dashboard.html`: Chart.js, `json_script`, colores del tema claro/oscuro | ✅ W19 |
 | Invalidación del caché por señales y en el webhook | ✅ W19 |
 | Tests W19 (+33) y W02 actualizado → 355 tests OK (5 skipped) | ✅ W19 |
-| Reportes filtrables + exportación sync/async | ⏳ W20 |
+
+## Sprint Backlog — actualización W20
+
+| Tarea | Estado |
+|---|---|
+| `reportes/filters.py`: ventas internas (fecha, cliente, producto) y tienda (fecha, cliente, estado; por defecto cobrados) | ✅ W20 |
+| `ExportacionReporte` + migración `reportes/0001_exportacion_reporte` | ✅ W20 |
+| Reporte `/reportes/ventas/` con pestañas por canal, total del filtro completo y paginación | ✅ W20 |
+| `reportes/exports.py`: Excel sin inyección de fórmulas y PDF con WeasyPrint (máx. 500 filas, 503 sin WeasyPrint) | ✅ W20 |
+| Exportación en segundo plano (> 1000 filas) con aviso por correo | ✅ W20 |
+| Descarga protegida (dueño + permiso), nunca la URL pública de `/media/` | ✅ W20 |
+| Limpieza diaria de exportaciones de más de 48 h (Celery Beat 03:30) | ✅ W20 |
+| Tests W20 (+41) → 396 tests OK (6 skipped) | ✅ W20 |
 | Histórico de precios (simple-history) | ⏳ W21 |

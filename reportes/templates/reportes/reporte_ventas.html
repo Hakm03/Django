@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Reporte de ventas{% endblock %}
+{% block nav_reportes %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+    .rep-tabs { display: flex; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .rep-tab {
+        padding: .45rem 1rem; border-radius: 20px; text-decoration: none;
+        border: 1px solid var(--clr-border); color: var(--clr-text);
+        background: var(--clr-surface); font-size: .9rem;
+    }
+    .rep-tab.activa {
+        background: var(--clr-navy); color: #fff; border-color: var(--clr-navy);
+        font-weight: 600;
+    }
+    .rep-resumen {
+        display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: baseline;
+        margin-left: auto; color: var(--clr-muted); font-size: .88rem;
+    }
+    .rep-resumen strong { color: var(--clr-gold); font-size: 1.05rem; }
+    .rep-filtros .erp-input { width: 100%; }
+    .rep-fechas { display: flex; gap: .4rem; }
+    .rep-fechas input { min-width: 0; }
+    .rep-acciones { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem;
+                    align-items: center; }
+    .rep-nota { color: var(--clr-muted); font-size: .8rem; }
+    .rep-tabla-wrap { overflow-x: auto; }
+    .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="erp-page-title">
+    <h2>📋 Reporte de ventas</h2>
+    <a href="{% url 'reportes:inicio' %}" class="btn-erp-primary btn-erp-sm ms-auto">← Dashboard</a>
+</div>
+
+<!-- Pestañas por canal (conservan fechas y cliente) -->
+<nav class="rep-tabs" aria-label="Canal de venta">
+    <a class="rep-tab {% if canal == 'internas' %}activa{% endif %}"
+       href="?canal=internas{% if qs_comun %}&{{ qs_comun }}{% endif %}">🧾 Ventas internas</a>
+    <a class="rep-tab {% if canal == 'online' %}activa{% endif %}"
+       href="?canal=online{% if qs_comun %}&{{ qs_comun }}{% endif %}">🛒 Tienda en línea</a>
+</nav>
+
+<!-- Filtros -->
+<div class="erp-card rep-filtros" style="margin-bottom:1.25rem;">
+    <div class="erp-card-header">🔍 Filtrar</div>
+    <form method="get" style="margin-top:.5rem;">
+        <input type="hidden" name="canal" value="{{ canal }}">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="erp-label">Rango de fechas (desde · hasta)</label>
+                <div class="rep-fechas">{{ filtro.form.fecha }}</div>
+            </div>
+            <div class="col-md-3">
+                <label class="erp-label" for="{{ filtro.form.cliente.id_for_label }}">Cliente</label>
+                {{ filtro.form.cliente }}
+            </div>
+            <div class="col-md-2">
+                {% if canal == 'online' %}
+                    <label class="erp-label" for="{{ filtro.form.estado.id_for_label }}">Estado</label>
+                    {{ filtro.form.estado }}
+                {% else %}
+                    <label class="erp-label" for="{{ filtro.form.producto.id_for_label }}">Producto</label>
+                    {{ filtro.form.producto }}
+                {% endif %}
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn-erp-primary w-100">Filtrar</button>
+            </div>
+        </div>
+        {% if filtro.form.errors %}
+            <div class="erp-alert-danger" style="margin-top:.75rem;">
+                Revisa los filtros: {{ filtro.form.errors.as_text }}
+            </div>
+        {% endif %}
+        {% if hay_filtros %}
+        <div style="margin-top:.75rem;">
+            <a href="?canal={{ canal }}" style="color:var(--clr-muted);font-size:.85rem;">
+                ✕ Limpiar filtros
+            </a>
+        </div>
+        {% endif %}
+    </form>
+</div>
+
+<!-- Exportar (conserva los filtros) + resumen -->
+<div class="rep-acciones">
+    <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=excel"
+       class="btn-erp-gold">📊 Exportar Excel</a>
+    {% if total_filtrado <= max_filas_pdf %}
+        <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=pdf"
+           class="btn-erp-primary">📄 Exportar PDF</a>
+    {% else %}
+        <span class="rep-nota" title="El PDF admite hasta {{ max_filas_pdf }} registros">
+            PDF disponible hasta {{ max_filas_pdf }} registros
+        </span>
+    {% endif %}
+    {% if total_filtrado > umbral_async %}
+        <span class="rep-nota">⏳ Más de {{ umbral_async }} registros: se generará en
+            segundo plano y te avisaremos por correo.</span>
+    {% endif %}
+    <div class="rep-resumen">
+        <span>{{ total_filtrado }} registro{{ total_filtrado|pluralize }}</span>
+        <span>Total: <strong>${{ monto_total }}</strong></span>
+    </div>
+</div>
+
+<!-- Resultados -->
+{% if filas %}
+<div class="rep-tabla-wrap">
+<table class="erp-table">
+    <thead>
+        <tr>
+            <th>Folio</th>
+            <th>Fecha</th>
+            <th>Cliente</th>
+            <th>Productos</th>
+            {% if canal == 'online' %}<th>Estado</th>{% endif %}
+            <th class="num">Total</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for f in filas %}
+        <tr>
+            <td style="font-weight:600;">{{ f.folio }}</td>
+            <td style="white-space:nowrap;">{{ f.fecha }}</td>
+            <td>{{ f.cliente }}</td>
+            <td style="font-size:.85rem;color:var(--clr-muted);">{{ f.productos }}</td>
+            {% if canal == 'online' %}<td>{{ f.estado }}</td>{% endif %}
+            <td class="num" style="font-weight:600;color:var(--clr-gold);">${{ f.total|floatformat:2 }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% if is_paginated %}
+<div style="display:flex;gap:.5rem;justify-content:center;margin-top:1.5rem;align-items:center;">
+    {% if page_obj.has_previous %}
+        <a href="?{{ qs_filtros }}&page={{ page_obj.previous_page_number }}"
+           class="btn-erp-primary btn-erp-sm">← Anterior</a>
+    {% endif %}
+    <span style="color:var(--clr-muted);font-size:.88rem;">
+        Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+    </span>
+    {% if page_obj.has_next %}
+        <a href="?{{ qs_filtros }}&page={{ page_obj.next_page_number }}"
+           class="btn-erp-primary btn-erp-sm">Siguiente →</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="erp-alert-info">No se encontraron ventas con los filtros seleccionados.</div>
+{% endif %}
+
+{% if canal == 'online' %}
+<p class="rep-nota" style="margin-top:1rem;">
+    Por defecto se muestran los pedidos cobrados (pagado, enviado o entregado),
+    igual que en el dashboard y el reporte diario.
+</p>
+{% endif %}
+{% endblock %}
