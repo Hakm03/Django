@@ -53,3 +53,13 @@ completa para la entrega final.
 | Fix N+1: lista de ventas (24 → 5 consultas) | ✅ W23 |
 | Fix N+1: admin de productos (74 → 11) y admin de ventas (31 → 11) | ✅ W23 |
 | Tests de presupuesto de consultas y de toolbar apagada | ✅ W23 |
+
+## Sprint Backlog — actualización W24
+
+| Tarea | Estado |
+|---|---|
+| `README.md` profesional (stack real, roles, instalación, variables sin valores) | ✅ W24 |
+| `docs/API.md` con endpoints, campos y permisos reales | ✅ W24 |
+| 8 smoke tests (inicio/health check, tienda, login real, dashboard, módulos, API con token) | ✅ W24 |
+| `healthCheckPath: /` ya estaba en `render.yaml` (sin cambios) | ✅ W24 |
+| Retrospectiva del Sprint 7, retrospectiva global y ficha de la Espiral 8 | ✅ W24 |
