@@ -17,6 +17,42 @@
 
 ---
 
+## ⚠️ CORRECCIONES PARA ESTE PROYECTO (revisión 2026-12-01) — leer ANTES de empezar
+
+> **Reglas generales para W22–W24 en este proyecto:**
+> - Comandos en **PowerShell** (no `cmd`); no existen `E:\iniciar_sesion.bat` ni `grep`.
+> - **Una sola rama para todo el sprint: `sprint7`** (no una por guía). El merge a
+>   `main` y el `git push` se hacen **una vez, al terminar W24**. Nunca `git push origin main` a mitad del sprint.
+> - **Nunca `pip freeze > requirements.txt`** (en PowerShell genera UTF-16 y fija todo el entorno).
+> - Las cifras de tests de la guía (195/203/211/219) no son las tuyas: la base al
+>   cerrar W21 es **477 tests OK (6 skipped)**.
+> - Desde el cierre de W21 las vistas internas y la API exigen **permisos de modelo**:
+>   un `User.objects.create_user(...)` sin grupo recibe 403. En los tests usa
+>   `tests/permisos.py` (`usuario_gerente()` / `dar_permisos_gerente(user)`).
+> - Planning y retrospectiva en `docs/plain/`; la ficha en `fichas/` (raíz).
+
+1. **Versiones (Parte 1).** Usa `coverage==7.8.2`, `factory-boy==3.3.3` y `Faker==37.12.0`.
+   Van en un archivo nuevo **`requirements-dev.txt`** (solo desarrollo y tests), **no** en
+   `requirements.txt`: Render no los necesita y así el build es más ligero.
+2. **`setup.cfg` lo lee coverage, no Django (Parte 2.1).** La configuración sirve igual.
+   `tests/*` ya excluye `tests/factories.py`. Agrega `htmlcov/`, `.coverage` y
+   `coverage.xml` al `.gitignore`.
+3. **Factories (Parte 3).** Copia los campos de TUS modelos (revisa `models.py`), no los de
+   la guía: un campo que no existe rompe la factory. `ConfiguracionERP` es singleton:
+   usa `ConfiguracionERP.get_instance()`.
+4. **Los tests de integración de la guía (Parte 5) no sirven tal cual:**
+   - `assertGreaterEqual(len(mail.outbox), 0)` siempre pasa: no verifica nada;
+   - el webhook verifica la **firma** y que el **monto** coincida con el pedido (en
+     centavos): el evento simulado debe traer `amount`;
+   - el recibo solo sale con el pedido **cobrado** (fix de W19);
+   - el Excel del reporte tiene renglón de **TOTAL**: `max_row - 1` no es el número de ventas;
+   - exportar y ver reportes exige `ventas.view_pedido`.
+   Escribe flujos que verifiquen el resultado real (estado, stock, correo, historial).
+5. **Brechas (Parte 4/6).** Las de la guía son inventadas. Mide primero con
+   `coverage report` y ataca las que salgan de verdad.
+
+---
+
 ## Respuesta a la tarea de investigación de W21
 
 > **¿Cómo se genera un reporte HTML de cobertura?**
@@ -187,8 +223,8 @@ y documentación completa para la entrega académica final.
 ### 1.1 Instalar paquetes
 
 ```cmd
-pip install "coverage==7.4.1" "factory-boy==3.3.0"
-pip freeze > requirements.txt
+# (corregido) Requiere autorización. Se agregan a requirements-dev.txt, SIN pip freeze:
+pip install -r requirements-dev.txt   # coverage==7.8.2, factory-boy==3.3.3, Faker==37.12.0
 ```
 
 Verificar:
@@ -200,8 +236,8 @@ python -c "import factory; print('factory_boy', factory.__version__)"
 
 **Resultado esperado:**
 ```
-coverage 7.4.1
-factory_boy 3.3.0
+coverage 7.8.2
+factory_boy 3.3.3
 ```
 
 > **Nota:** `factory-boy` incluye `faker` como dependencia.

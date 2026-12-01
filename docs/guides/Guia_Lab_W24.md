@@ -17,6 +17,36 @@
 
 ---
 
+## ⚠️ CORRECCIONES PARA ESTE PROYECTO (revisión 2026-12-01) — leer ANTES de empezar
+
+> **Reglas generales para W22–W24 en este proyecto:**
+> - Comandos en **PowerShell** (no `cmd`); no existen `E:\iniciar_sesion.bat` ni `grep`.
+> - **Una sola rama para todo el sprint: `sprint7`** (no una por guía). El merge a
+>   `main` y el `git push` se hacen **una vez, al terminar W24**. Nunca `git push origin main` a mitad del sprint.
+> - **Nunca `pip freeze > requirements.txt`** (en PowerShell genera UTF-16 y fija todo el entorno).
+> - Las cifras de tests de la guía (195/203/211/219) no son las tuyas: la base al
+>   cerrar W21 es **477 tests OK (6 skipped)**.
+> - Desde el cierre de W21 las vistas internas y la API exigen **permisos de modelo**:
+>   un `User.objects.create_user(...)` sin grupo recibe 403. En los tests usa
+>   `tests/permisos.py` (`usuario_gerente()` / `dar_permisos_gerente(user)`).
+> - Planning y retrospectiva en `docs/plain/`; la ficha en `fichas/` (raíz).
+
+1. **`healthCheckPath` ya existe** en tu `render.yaml` (`/`). No hace falta agregarlo.
+   Si algún día se cambia a una ruta dedicada, es un cambio de `render.yaml`: pide Sí/No.
+2. **README (Parte 1).** Usa el stack real: Django **5.2**, PDF **solo con WeasyPrint**
+   (no hay xhtml2pdf), SendGrid vía anymail, Redis `/0` broker y `/1` caché. Las
+   variables se documentan **por nombre** (copia `.env.example`), **jamás con valores**.
+3. **`docs/API.md` (Parte 2).** Refleja los permisos actuales: productos y categorías se
+   leen sin sesión; clientes, proveedores y ventas exigen token o sesión **con permiso**;
+   escribir siempre exige permiso de modelo.
+4. **Render Free no tiene Shell (Parte 3.5).** Lo que haya que correr allá va en el
+   `buildCommand` (ya incluye `migrate` y `populate_history`).
+5. **Smoke tests (Parte 4).** El dashboard exige `ventas.view_pedido`; la API con token
+   necesita permisos para clientes y ventas. El login de allauth usa los campos `login`
+   y `password`.
+
+---
+
 ## Respuesta a la tarea de investigación de W23
 
 > **¿Cómo se define `healthCheckPath` en `render.yaml`?**

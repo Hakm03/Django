@@ -17,6 +17,35 @@
 
 ---
 
+## ⚠️ CORRECCIONES PARA ESTE PROYECTO (revisión 2026-12-01) — leer ANTES de empezar
+
+> **Reglas generales para W22–W24 en este proyecto:**
+> - Comandos en **PowerShell** (no `cmd`); no existen `E:\iniciar_sesion.bat` ni `grep`.
+> - **Una sola rama para todo el sprint: `sprint7`** (no una por guía). El merge a
+>   `main` y el `git push` se hacen **una vez, al terminar W24**. Nunca `git push origin main` a mitad del sprint.
+> - **Nunca `pip freeze > requirements.txt`** (en PowerShell genera UTF-16 y fija todo el entorno).
+> - Las cifras de tests de la guía (195/203/211/219) no son las tuyas: la base al
+>   cerrar W21 es **477 tests OK (6 skipped)**.
+> - Desde el cierre de W21 las vistas internas y la API exigen **permisos de modelo**:
+>   un `User.objects.create_user(...)` sin grupo recibe 403. En los tests usa
+>   `tests/permisos.py` (`usuario_gerente()` / `dar_permisos_gerente(user)`).
+> - Planning y retrospectiva en `docs/plain/`; la ficha en `fichas/` (raíz).
+
+1. **Versión (Parte 1).** `django-debug-toolbar==4.3.0` **no soporta Django 5.2**. Usa
+   **`django-debug-toolbar==5.2.0`**, en `requirements-dev.txt` (nunca en `requirements.txt`).
+2. **Solo en desarrollo y nunca en tests (Parte 1.2).** Actívala solo si `DEBUG` es `True`,
+   el paquete está instalado y no se están corriendo tests (la toolbar se niega a correr
+   en tests). `core/settings_prod.py` importa `settings.py`, pero en Render `DEBUG=False`
+   y el paquete no se instala: queda apagada. Las rutas `__debug__/` también van condicionadas.
+3. **Muchos "N+1" de la guía ya están resueltos** (`reportes/exports.py` usa
+   `select_related`/`prefetch_related`; `generar_excel_ventas()` ya no existe: hoy es
+   `generar_excel(canal, queryset)`). Mide tus vistas reales y corrige lo que salga.
+4. **`assertNumQueries` exacto (Parte 8).** La sesión, el usuario y los permisos agregan
+   consultas propias. Fija el presupuesto con lo que midas. Lo importante es que **no
+   crezca con el número de filas** (pruébalo con 1 y con 20 registros).
+
+---
+
 ## Respuesta a la tarea de investigación de W22
 
 > **¿Cómo se instala `django-debug-toolbar` y cuándo aparece el panel?**
@@ -134,8 +163,8 @@ python manage.py test tests --verbosity=0
 ### 1.1 Instalar el paquete
 
 ```cmd
-pip install "django-debug-toolbar==4.3.0"
-pip freeze > requirements.txt
+# (corregido) 4.3.0 no soporta Django 5.2. Va en requirements-dev.txt, SIN pip freeze:
+pip install -r requirements-dev.txt   # incluye django-debug-toolbar==5.2.0
 ```
 
 Verificar:
