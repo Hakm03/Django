@@ -5,6 +5,7 @@ Ejecutar con:
 
 El PDF real solo se prueba donde WeasyPrint funciona (Docker/Linux).
 """
+from tests.permisos import dar_permisos_gerente, usuario_gerente
 from decimal import Decimal
 from unittest import skipUnless
 from unittest.mock import patch
@@ -40,6 +41,7 @@ def _crear_venta(cliente, producto, cantidad=2, precio='150.00'):
 class TicketBaseTest(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('tk_user', password='pass')
+        dar_permisos_gerente(self.user)
         cat = Categoria.objects.create(nombre='Cat Ticket')
         self.prod = Producto.objects.create(
             nombre='Mouse', precio=Decimal('150.00'), stock=50,
@@ -197,8 +199,8 @@ class TicketsLoteTest(TicketBaseTest):
     def test_lista_sin_login_no_muestra_casillas(self):
         self.client.logout()
         r = self.client.get(reverse('ventas:lista'))
-        self.assertNotContains(r, 'name="ids"')
-        self.assertNotContains(r, 'id="btn-vista-previa"')
+        self.assertEqual(r.status_code, 302)          # sin sesión → login
+        self.assertIn('/accounts/login/', r['Location'])
 
     def test_vista_previa_ofrece_hojas_y_formatos(self):
         r = self._get(ids=[self.venta.pk, self.venta2.pk])
@@ -270,6 +272,7 @@ class InventarioImprimirTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('inv_print', password='pass')
+        dar_permisos_gerente(self.user)
         cat = Categoria.objects.create(nombre='Cat Imp')
         Producto.objects.create(
             nombre='Teclado', precio=Decimal('450.00'), stock=10,

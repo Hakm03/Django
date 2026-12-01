@@ -6,6 +6,7 @@ Ejecutar con:
 Las pruebas del PDF real solo corren donde WeasyPrint funciona (Docker/Linux).
 En Windows sin Docker se omiten (skip) y el resto pasa normal.
 """
+from tests.permisos import dar_permisos_gerente, usuario_gerente
 import csv
 from decimal import Decimal
 from io import BytesIO, StringIO
@@ -38,6 +39,7 @@ class ExportarExcelTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('excel_user', password='pass')
+        dar_permisos_gerente(self.user)
         cat = Categoria.objects.create(nombre='Cómputo')
         Producto.objects.create(
             nombre='Teclado', precio=Decimal('450.00'), stock=10, categoria=cat)
@@ -99,6 +101,7 @@ class ExportarInventarioTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('inv_user', password='pass')
+        dar_permisos_gerente(self.user)
         cat = Categoria.objects.create(nombre='Cómputo')
         Producto.objects.create(
             nombre='Teclado', precio=Decimal('450.00'), stock=10, categoria=cat)
@@ -201,6 +204,7 @@ class InventarioPDFTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('invpdf_user', password='pass')
+        dar_permisos_gerente(self.user)
         cat = Categoria.objects.create(nombre='Cómputo')
         Producto.objects.create(
             nombre='Teclado', precio=Decimal('450.00'), stock=10, categoria=cat)
@@ -244,6 +248,7 @@ class VentaPDFTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('pdf_user', password='pass')
+        dar_permisos_gerente(self.user)
         cat = Categoria.objects.create(nombre='Cat PDF')
         prod = Producto.objects.create(
             nombre='Mouse', precio=Decimal('150.00'), stock=5, categoria=cat)

@@ -351,8 +351,10 @@ def checkout(request):
         # Solo se cancela un pedido recién creado en esta petición: nunca se
         # tocan pedidos reutilizados, que podrían tener un pago en curso.
         if pedido is not None and es_nuevo:
-            Pedido.objects.filter(pk=pedido.pk, estado='pendiente') \
-                          .update(estado='cancelado')
+            if Pedido.objects.filter(pk=pedido.pk, estado='pendiente') \
+                             .update(estado='cancelado'):
+                from .webhook_views import registrar_en_historial
+                registrar_en_historial(pedido.pk, 'Checkout: no se pudo iniciar el pago')
         if isinstance(exc, stripe.error.StripeError):
             messages.error(request, 'No pudimos conectar con la pasarela de '
                                     'pago. Intenta de nuevo en unos minutos.')

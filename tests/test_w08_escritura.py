@@ -1,3 +1,4 @@
+from tests.permisos import dar_permisos_gerente, usuario_gerente
 from decimal import Decimal
 
 from django.contrib.auth.models import Permission, User
@@ -28,6 +29,7 @@ class ProductoEscrituraTest(TestCase):
         self.user = User.objects.create_user(
             'testuser', password='testpass123'
         )
+        dar_permisos_gerente(self.user)
         _dar_permisos(self.user, 'productos', 'delete_producto')   # ← AQUÍ
         self.cat  = Categoria.objects.create(nombre='Cat Test')
         self.prod = Producto.objects.create(
@@ -108,6 +110,7 @@ class ClienteEscrituraTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('userC', password='pass')
+        dar_permisos_gerente(self.user)
 
     def test_crear_cliente_sin_auth_redirige(self):
         r = self.client.get(reverse('clientes:crear'))
@@ -144,6 +147,7 @@ class ProveedorEscrituraTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('userP', password='pass')
+        dar_permisos_gerente(self.user)
         self.prov = Proveedor.objects.create(
             nombre='Prov Test', correo='prov@test.com'
         )
@@ -168,6 +172,7 @@ class VentaEscrituraTest(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('userV', password='pass')
+        dar_permisos_gerente(self.user)
         _dar_permisos(self.user, 'ventas', 'add_venta')            # ← AQUÍ
         cat       = Categoria.objects.create(nombre='Cat')
         self.prod = Producto.objects.create(

@@ -10,6 +10,7 @@ Resultado esperado:
     Ran 12 tests in X.XXXs
     OK
 """
+from tests.permisos import dar_permisos_gerente, usuario_gerente
 from decimal import Decimal
 
 from django.test import Client, TestCase
@@ -77,6 +78,7 @@ class ClienteVistaTest(TestCase):
     """Tests de ListView y DetailView de Cliente."""
 
     def setUp(self):
+        self.client.force_login(usuario_gerente())
         self.cli = Cliente.objects.create(
             nombre='Ana García', correo='ana@test.com'
         )
@@ -102,6 +104,7 @@ class ProveedorVistaTest(TestCase):
     """Tests de ListView de Proveedor."""
 
     def setUp(self):
+        self.client.force_login(usuario_gerente())
         self.prov = Proveedor.objects.create(
             nombre='Dist. Norte', correo='norte@dist.com'
         )
@@ -121,6 +124,7 @@ class VentaVistaTest(TestCase):
     """Tests de ListView y DetailView de Venta."""
 
     def setUp(self):
+        self.client.force_login(usuario_gerente())
         cat   = Categoria.objects.create(nombre='Cat')
         prod  = Producto.objects.create(
             nombre='P', precio=Decimal('100.00'),

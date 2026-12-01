@@ -6,6 +6,8 @@ Variables que recibe:
   vp_titulo   : texto de la barra.
   hojas_js    : dict {actual, clave_guardado, hojas:{clave:{etiqueta,detalle,pagina,margen,ancho,ancho_impresion,fuente}}}
   formatos    : lista de {etiqueta, detalle, url, con_hoja}
+  vp_correo   : (opcional) muestra «Enviar por correo»; la página debe incluir
+                un diálogo que escuche [data-abre-correo] (reportes/includes/dialogo_correo.html).
 La página que la incluye debe tener <style id="vp-estilo-pagina"> con el @page inicial.
 {% endcomment %}
 <style>
@@ -113,6 +115,13 @@ La página que la incluye debe tener <style id="vp-estilo-pagina"> con el @page 
                 {% endfor %}
             </ul>
         </div>
+
+        {% if vp_correo %}
+        <button type="button" class="vp-btn" data-abre-correo>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
+            Enviar por correo
+        </button>
+        {% endif %}
 
         <button type="button" class="vp-btn" onclick="window.close()">Cerrar</button>
     </div>

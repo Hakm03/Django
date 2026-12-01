@@ -7,6 +7,7 @@ Resultado esperado:
     Ran 8 tests in X.XXXs
     OK
 """
+from tests.permisos import dar_permisos_gerente, usuario_gerente
 import sys
 from django.test import TestCase
 from django.urls import reverse, NoReverseMatch
@@ -62,11 +63,15 @@ class VistasBienvenidaTest(TestCase):
 
     def test_clientes_app_responde(self):
         """La app clientes debe devolver HTTP 200."""
+        self.assertEqual(self.client.get('/clientes/').status_code, 302)  # sin sesión → login
+        self.client.force_login(usuario_gerente())
         response = self.client.get('/clientes/')
         self.assertEqual(response.status_code, 200)
 
     def test_ventas_app_responde(self):
         """La app ventas debe devolver HTTP 200."""
+        self.assertEqual(self.client.get('/ventas/').status_code, 302)  # sin sesión → login
+        self.client.force_login(usuario_gerente())
         response = self.client.get('/ventas/')
         self.assertEqual(response.status_code, 200)
 

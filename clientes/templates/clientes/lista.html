@@ -8,7 +8,7 @@
     <span style="margin-left:auto;color:var(--clr-muted);font-size:.85rem;">
         {{ page_obj.paginator.count }} cliente(s)
     </span>
-    {% if user.is_authenticated %}
+    {% if perms.clientes.add_cliente %}
         <a href="{% url 'clientes:crear' %}" class="btn-erp-gold">+ Nuevo</a>
     {% endif %}
 </div>
@@ -19,7 +19,7 @@
         <tr>
             <th>#</th><th>Nombre</th><th>Correo</th>
             <th>Teléfono</th><th>Estado</th>
-            {% if user.is_authenticated %}<th>Acciones</th>{% endif %}
+            {% if perms.clientes.change_cliente or perms.clientes.delete_cliente %}<th>Acciones</th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -41,12 +41,12 @@
                     <span class="badge-erp-inactive">Inactivo</span>
                 {% endif %}
             </td>
-            {% if user.is_authenticated %}
+            {% if perms.clientes.change_cliente or perms.clientes.delete_cliente %}
             <td>
-                <a href="{% url 'clientes:editar' c.pk %}"
-                   class="btn-erp-primary btn-erp-sm">Editar</a>
-                <a href="{% url 'clientes:eliminar' c.pk %}"
-                   class="btn-erp-danger btn-erp-sm">Eliminar</a>
+                {% if perms.clientes.change_cliente %}<a href="{% url 'clientes:editar' c.pk %}"
+                   class="btn-erp-primary btn-erp-sm">Editar</a>{% endif %}
+                {% if perms.clientes.delete_cliente %}<a href="{% url 'clientes:eliminar' c.pk %}"
+                   class="btn-erp-danger btn-erp-sm">Eliminar</a>{% endif %}
             </td>
             {% endif %}
         </tr>

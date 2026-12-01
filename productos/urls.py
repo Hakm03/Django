@@ -2,6 +2,7 @@
 """URLs de la app productos — W08 (CRUD completo)."""
 from django.urls import path
 from . import views
+from .historial import HistoricoProductoView
 
 app_name = 'productos'
 
@@ -34,4 +35,8 @@ urlpatterns = [
     path('exportar-excel/',
          views.exportar_excel,
          name='exportar_excel'),
+    # Historial de cambios (W21)
+    path('<int:producto_id>/historico/',
+         HistoricoProductoView.as_view(),
+         name='historico'),
 ]

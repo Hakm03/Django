@@ -17,6 +17,7 @@ from decimal import Decimal
 from django.db import models
 
 from django.core.exceptions import ValidationError
+from simple_history.models import HistoricalRecords
 
 from django.core.validators import MinValueValidator
 
@@ -200,6 +201,11 @@ class Pedido(models.Model):
         verbose_name='Recibo enviado',
         help_text='True cuando ya se envió el recibo por correo (evita duplicados).'
     )
+
+    # W21: auditoría de estados (quién y cuándo pasó a pagado/enviado/...).
+    # El webhook usa .update() por idempotencia y después guarda con save()
+    # para que el cambio también quede aquí (ver catalogo/webhook_views.py).
+    history = HistoricalRecords(verbose_name='Historial de pedido')
 
     def clean(self) -> None:
         """Valida que la fecha de entrega no sea anterior al pedido.

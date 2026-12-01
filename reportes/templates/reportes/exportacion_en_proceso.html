@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Exportación de reporte{% endblock %}
+{% block nav_reportes %}active{% endblock %}
+
+{% block extra_css %}
+{% if pendiente %}<meta http-equiv="refresh" content="10">{% endif %}
+{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:center;align-items:center;min-height:50vh;">
+    <div class="erp-card" style="max-width:520px;width:100%;text-align:center;">
+        <div style="font-size:3rem;margin-bottom:.75rem;">
+            {% if exportacion.completado %}✅{% elif exportacion.error %}⚠️{% else %}⏳{% endif %}
+        </div>
+
+        {% if exportacion.completado %}
+            <h3 style="color:var(--clr-navy);">¡Tu reporte está listo!</h3>
+            <p style="color:var(--clr-muted);margin:.75rem 0 1.5rem;">
+                {{ exportacion.get_canal_display }} · {{ exportacion.get_formato_display }} ·
+                {{ exportacion.filas }} registro{{ exportacion.filas|pluralize }}
+            </p>
+            <a href="{% url 'reportes:descargar_exportacion' exportacion.pk %}"
+               class="btn-erp-gold">⬇️ Descargar</a>
+        {% elif exportacion.error %}
+            <h3 style="color:var(--clr-danger);">No se pudo generar el reporte</h3>
+            <p style="color:var(--clr-muted);margin:.75rem 0 1.5rem;">{{ exportacion.error }}</p>
+        {% else %}
+            <h3 style="color:var(--clr-navy);">Generando tu reporte…</h3>
+            <p style="color:var(--clr-muted);margin:.75rem 0 1.5rem;">
+                {{ exportacion.filas }} registros en {{ exportacion.get_formato_display }}.
+                {% if exportacion.usuario.email %}
+                    Te avisaremos a <strong>{{ exportacion.usuario.email }}</strong>
+                    cuando esté listo.
+                {% else %}
+                    Tu cuenta no tiene correo: deja esta página abierta,
+                    se actualiza sola cada 10 segundos.
+                {% endif %}
+            </p>
+        {% endif %}
+
+        <div style="margin-top:1.25rem;">
+            <a href="{% url 'reportes:reporte_ventas' %}?canal={{ exportacion.canal }}"
+               class="btn-erp-primary">← Volver al reporte</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

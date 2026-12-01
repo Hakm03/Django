@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework.authtoken',    # ← agrega
     'django_filters',              # W13: filtros del catálogo
+    'simple_history',              # W21: historial de cambios (Producto, Pedido)
     'whitenoise.runserver_nostatic',
     'clientes',
     'proveedores',
@@ -52,6 +53,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'allauth.account.middleware.AccountMiddleware',   # requerido por allauth
+    # W21: guarda en el historial QUIÉN hizo cada cambio (después de Auth).
+    'simple_history.middleware.HistoryRequestMiddleware',
 ]
 
 ROOT_URLCONF = 'core.urls'
@@ -112,8 +115,10 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.SessionAuthentication',   # para el navegador
         'rest_framework.authentication.TokenAuthentication',     # para clientes externos
     ],
+    # Registro abierto → no basta con estar autenticado: permisos de modelo.
+    # productos/categorías sobrescriben esto con lectura pública (catálogo).
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+        'core.permisos.PermisosDeModelo',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
@@ -329,5 +334,39 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'ventas.reporte_ventas_diario',
         'schedule': crontab(hour=_rep_h, minute=_rep_m),
     },
+    # W20: los reportes exportados tienen datos de clientes; no se guardan
+    # para siempre (se borran los de más de 48 h).
+    'limpiar-exportaciones-viejas': {
+        'task':     'reportes.limpiar_exportaciones_viejas',
+        'schedule': crontab(hour=3, minute=30),
+    },
 }
 CELERY_BEAT_TIMEZONE = TIME_ZONE   # horas en México, no en UTC
+
+# ─── W19: Caché (dashboard de KPIs) ───────────────────────────────────────
+# Redis DB /1, separada del broker de Celery (/0): así un cache.clear() nunca
+# borra tareas en cola. Django 5.2 trae el backend de Redis (sin django-redis).
+# REDIS_CACHE_URL vacía (laboratorio sin Docker) o tests → caché en memoria,
+# así el dashboard nunca da error 500 por no tener Redis encendido.
+REDIS_CACHE_URL = env('REDIS_CACHE_URL', default='')
+
+if REDIS_CACHE_URL and 'test' not in sys.argv:
+    CACHES = {
+        'default': {
+            'BACKEND':    'django.core.cache.backends.redis.RedisCache',
+            'LOCATION':   REDIS_CACHE_URL,      # termina en /1
+            'TIMEOUT':    300,                  # 5 minutos por defecto
+            'KEY_PREFIX': 'erp',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND':  'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'erp-local',
+        }
+    }
+
+# ── DJANGO-SIMPLE-HISTORY (W21) ────────────────────────────────────────────
+# Solo auditoría: sin botón «Revertir» en el admin.
+SIMPLE_HISTORY_REVERT_DISABLED = True

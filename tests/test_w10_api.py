@@ -11,6 +11,7 @@ Resultado esperado:
     Ran 7 tests in X.XXXs
     OK
 """
+from tests.permisos import dar_permisos_gerente, usuario_gerente
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -29,6 +30,7 @@ class ProductoAPITest(APITestCase):
     def setUp(self):
         self.client   = APIClient()
         self.user     = User.objects.create_user('apiuser', password='pass')
+        dar_permisos_gerente(self.user)
         self.token    = Token.objects.create(user=self.user)
         self.cat      = Categoria.objects.create(nombre='Cat API')
         self.producto = Producto.objects.create(
@@ -99,6 +101,8 @@ class ProductoAPITest(APITestCase):
             venta=venta, producto=self.producto,
             cantidad=2, precio_unitario=Decimal('450.00')
         )
+        self.assertIn(self.client.get(f'/api/ventas/{venta.pk}/').status_code, (401, 403))
+        self.client.force_authenticate(self.user)
         r = self.client.get(f'/api/ventas/{venta.pk}/')
         self.assertEqual(r.status_code, 200)
         data = r.json()

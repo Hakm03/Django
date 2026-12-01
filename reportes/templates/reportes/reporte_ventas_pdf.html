@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Reporte de ventas {{ emitido|date:"Y-m-d" }}</title>
+<style>
+    @page {
+        size: A4 landscape;
+        margin: 1.6cm 1.4cm;
+        @bottom-center {
+            content: "Página " counter(page) " de " counter(pages);
+            font-size: 9pt; color: #666;
+        }
+    }
+    body { font-family: "Liberation Sans", "DejaVu Sans", sans-serif;
+           font-size: 9pt; color: #222; }
+    .encabezado { border-bottom: 3px solid #B8860B; padding-bottom: 8px;
+                  margin-bottom: 14px; }
+    h1 { margin: 0; color: #0A2342; font-size: 18pt; }
+    .sub { color: #666; font-size: 9.5pt; margin-top: 3px; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }
+    th { background: #0A2342; color: #fff; padding: 6px; text-align: left; font-size: 8.5pt; }
+    td { padding: 5px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tr { page-break-inside: avoid; }
+    tr:nth-child(even) td { background: #F5F7FA; }
+    .der { text-align: right; white-space: nowrap; }
+    .total td { border-top: 2px solid #B8860B; border-bottom: none; background: #FDF8E8;
+                font-weight: bold; font-size: 10.5pt; }
+</style>
+</head>
+<body>
+    <div class="encabezado">
+        <h1>Reporte de ventas · {{ canal_texto }}</h1>
+        <div class="sub">
+            {{ config.nombre_empresa }} · {{ filas|length }} registro(s) ·
+            emitido {{ emitido|date:"d/m/Y H:i" }}
+            {% if filtros %}<br>{{ filtros }}{% endif %}
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Folio</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Productos</th>
+                <th>Estado</th>
+                <th class="der">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for f in filas %}
+            <tr>
+                <td>{{ f.folio }}</td>
+                <td>{{ f.fecha }}</td>
+                <td>{{ f.cliente }}</td>
+                <td>{{ f.productos }}</td>
+                <td>{{ f.estado }}</td>
+                <td class="der">${{ f.total|floatformat:2 }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6">Sin registros con estos filtros.</td></tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            {% for etiqueta, monto in totales %}
+            <tr class="total">
+                <td colspan="5" class="der">{{ etiqueta }}</td>
+                <td class="der">${{ monto|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+        </tfoot>
+    </table>
+</body>
+</html>

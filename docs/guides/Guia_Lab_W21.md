@@ -21,7 +21,7 @@
 
 > Aplican también las **reglas generales (sección A) de la Guía W19**: PowerShell,
 > rama `w21`, sin `git push origin main`, y los sprints en `docs/plain/`.
-> La ficha va en `docs/fichas/`. Lo marcado *(corregido abajo)* ya se arregló en el texto.
+> La ficha va en `fichas/` (en la raíz, junto a las espirales 1–3). Lo marcado *(corregido abajo)* ya se arregló en el texto.
 
 1. **Versión incompatible y `pip freeze` prohibido (Parte 1)** *(corregido abajo)*.
    `django-simple-history==3.5.0` no soporta Django 5.2; el soporte llegó en la
@@ -93,6 +93,16 @@
     `SimpleHistoryAdmin` (GET `/admin/productos/producto/<id>/history/` → 200
     con superusuario) y del historial del pedido al pagarlo por webhook (punto 7).
     Cifras: base = total real al cerrar W20, no 187/195.
+
+11. **Así quedó implementado en este proyecto (2026-11-30).**
+    - La vista vive en `productos/historial.py` (no en `views.py`, que ya es largo)
+      y pide el permiso `productos.view_producto` además del login: el historial
+      muestra quién hizo cada cambio y el registro de cuentas es abierto.
+    - El webhook y la cancelación del checkout usan `registrar_en_historial()`
+      (`catalogo/webhook_views.py`): guarda con `save()` dentro de un savepoint
+      propio, así un fallo del historial nunca frena el pago.
+    - Migraciones: `productos/0005_historico_producto` y `ventas/0005_historico_pedido`.
+    - Resultado: 458 tests OK (6 skipped), de los cuales 23 son de W21.
 
 ---
 

@@ -3,6 +3,7 @@
 import logging
 
 from django.contrib import admin, messages
+from simple_history.admin import SimpleHistoryAdmin
 
 from .models import DetalleVenta, Pedido, Venta
 
@@ -49,8 +50,8 @@ class DetalleVentaAdmin(admin.ModelAdmin):
 
 
 @admin.register(Pedido)
-class PedidoAdmin(admin.ModelAdmin):
-    """Admin de pedidos de e-commerce."""
+class PedidoAdmin(SimpleHistoryAdmin):
+    """Admin de pedidos de e-commerce (W21: botón «Historial»)."""
 
     list_display   = ['numero_pedido', 'cliente', 'estado',
                       'fecha_pedido', 'total_pagado', 'correo_enviado']
@@ -62,9 +63,9 @@ class PedidoAdmin(admin.ModelAdmin):
     @admin.action(description='Reenviar recibo por correo (solo pedidos pagados)')
     def reenviar_recibo(self, request, queryset):
         """Vuelve a encolar el recibo de los pedidos pagados seleccionados."""
-        from .tasks import enviar_confirmacion_pedido   # import local
+        from .tasks import ESTADOS_COBRADOS, enviar_confirmacion_pedido   # import local
 
-        pagados = queryset.filter(estado='pagado')
+        pagados = queryset.filter(estado__in=ESTADOS_COBRADOS)
         omitidos = queryset.count() - pagados.count()
         encolados = 0
         for pedido in pagados:

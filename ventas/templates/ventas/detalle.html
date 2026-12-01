@@ -12,8 +12,10 @@
         </a>
         <a href="{% url 'ventas:pdf' venta.pk %}"
            class="btn-erp-gold">⬇ Descargar PDF</a>
+        {% if perms.ventas.delete_venta %}
         <a href="{% url 'ventas:eliminar' venta.pk %}"
            class="btn-erp-danger">Eliminar venta</a>
+        {% endif %}
     {% endif %}
 </div>
 

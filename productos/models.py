@@ -11,6 +11,8 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 from django.core.exceptions import ValidationError
+from simple_history.models import HistoricalRecords
+
 from proveedores.models import Proveedor
 from .validators import validar_imagen_producto
 
@@ -90,6 +92,10 @@ class Producto(models.Model):
     creado    = models.DateTimeField(
         auto_now_add=True, verbose_name='Fecha de registro'
     )
+
+    # W21: cada save()/delete() deja una copia en HistoricalProducto.
+    # Ojo: .update() NO pasa por aquí (p. ej. el descuento de stock del webhook).
+    history = HistoricalRecords(verbose_name='Historial de cambios')
 
     def clean(self) -> None:
         """Validaciones de negocio cruzadas para Producto.

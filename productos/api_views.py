@@ -10,6 +10,8 @@ from rest_framework.generics import (
     RetrieveUpdateDestroyAPIView,
 )
 
+from core.permisos import CatalogoPublicoOPermisos
+
 from .models       import Categoria, Producto
 from .serializers  import CategoriaSerializer, ProductoSerializer
 
@@ -21,6 +23,7 @@ class CategoriaListCreateAPIView(ListCreateAPIView):
 
     queryset         = Categoria.objects.all().order_by('nombre')
     serializer_class = CategoriaSerializer
+    permission_classes = [CatalogoPublicoOPermisos]   # lectura pública
 
 
 class CategoriaDetailAPIView(RetrieveUpdateDestroyAPIView):
@@ -28,6 +31,7 @@ class CategoriaDetailAPIView(RetrieveUpdateDestroyAPIView):
 
     queryset         = Categoria.objects.all()
     serializer_class = CategoriaSerializer
+    permission_classes = [CatalogoPublicoOPermisos]   # lectura pública
 
 
 # ── Producto ───────────────────────────────────────────────────────────────
@@ -41,6 +45,7 @@ class ProductoListCreateAPIView(ListCreateAPIView):
     """
 
     serializer_class = ProductoSerializer
+    permission_classes = [CatalogoPublicoOPermisos]   # lectura pública
 
     def get_queryset(self):
         """Solo productos activos con FKs pre-cargadas."""
@@ -56,6 +61,7 @@ class ProductoDetailAPIView(RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE /api/productos/<id>/"""
 
     serializer_class = ProductoSerializer
+    permission_classes = [CatalogoPublicoOPermisos]   # lectura pública
 
     def get_queryset(self):
         return Producto.objects.select_related('categoria', 'proveedor')

@@ -11,18 +11,16 @@ Estado:
 """
 import logging
 
-from decimal import Decimal, InvalidOperation
-
 from celery import shared_task
 from django.conf import settings
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-logger = logging.getLogger(__name__)
+# Estados de Pedido que significan dinero cobrado (definidos en metricas).
+from ventas.metricas import ESTADOS_COBRADOS, filas_snapshot
 
-# Estados de Pedido que significan dinero cobrado.
-ESTADOS_COBRADOS = ('pagado', 'enviado', 'entregado')
+logger = logging.getLogger(__name__)
 
 
 def _items_para_correo(snapshot) -> list:
@@ -31,20 +29,12 @@ def _items_para_correo(snapshot) -> list:
     Tolera datos incompletos: un item con precio inválido se muestra con
     subtotal 0.00 en vez de romper el envío del recibo.
     """
-    filas = []
-    for i in snapshot or []:
-        try:
-            precio = Decimal(str(i.get('precio', '0')))
-            cantidad = int(i.get('cantidad', 1))
-        except (InvalidOperation, ValueError, TypeError):
-            precio, cantidad = Decimal('0'), 1
-        filas.append({
-            'nombre':   i.get('nombre', '?'),
-            'cantidad': cantidad,
-            'precio':   f'{precio:.2f}',
-            'subtotal': f'{precio * cantidad:.2f}',
-        })
-    return filas
+    return [{
+        'nombre':   f['nombre'],
+        'cantidad': f['cantidad'],
+        'precio':   f"{f['precio']:.2f}",
+        'subtotal': f"{f['subtotal']:.2f}",
+    } for f in filas_snapshot(snapshot)]
 
 
 @shared_task(
@@ -73,6 +63,13 @@ def enviar_confirmacion_pedido(self, pedido_id: int) -> dict:
         logger.info('[Tarea enviar_confirmacion] Pedido %s ya tenía recibo '
                     'enviado; se omite.', pedido.numero_pedido)
         return {'estado': 'omitido', 'pedido_id': pedido_id}
+
+    # El recibo dice "Recibimos el pago": nunca para un pedido sin cobrar.
+    if pedido.estado not in ESTADOS_COBRADOS:
+        logger.warning('[Tarea enviar_confirmacion] Pedido %s en estado %s: '
+                       'sin pago confirmado, no se envía recibo.',
+                       pedido.numero_pedido, pedido.estado)
+        return {'estado': 'no_pagado', 'pedido_id': pedido_id}
 
     destino = pedido.cliente.correo
     if not destino:
@@ -219,48 +216,19 @@ def verificar_stock_bajo(self, umbral: int = 5) -> dict:
 
 # ── W18: reporte diario (Celery Beat) ─────────────────────────────────────
 
-def _top_productos_del_dia(dia, pedidos) -> list:
+def _top_productos_del_dia(dia) -> list:
     """Top 5 productos por ingreso del día, sumando las dos fuentes de venta.
 
-    Ventas internas (DetalleVenta, agregadas en SQL) y compras de la tienda
-    en línea (Pedido.items_snapshot): el checkout crea Pedido, nunca Venta,
-    así que sin la segunda fuente las compras web no aparecerían.
+    Ventas internas (DetalleVenta) y compras de la tienda en línea
+    (Pedido.items_snapshot): el checkout crea Pedido, nunca Venta, así que
+    sin la segunda fuente las compras web no aparecerían. El cálculo vive en
+    ventas/metricas.py para que el dashboard (W19) use exactamente el mismo.
     """
-    from django.db.models import DecimalField, ExpressionWrapper, F, Sum
+    from ventas import metricas
 
-    from ventas.models import DetalleVenta
-
-    acumulado = {}   # nombre → {'unidades': int, 'ingreso': Decimal}
-
-    internas = (
-        DetalleVenta.objects
-        .filter(venta__fecha__date=dia)
-        .values(nombre=F('producto__nombre'))
-        .annotate(
-            unidades=Sum('cantidad'),
-            ingreso=Sum(ExpressionWrapper(
-                F('cantidad') * F('precio_unitario'),
-                output_field=DecimalField(max_digits=12, decimal_places=2),
-            )),
-        )
-    )
-    for fila in internas:
-        dato = acumulado.setdefault(
-            fila['nombre'], {'unidades': 0, 'ingreso': Decimal('0.00')})
-        dato['unidades'] += fila['unidades'] or 0
-        dato['ingreso'] += fila['ingreso'] or Decimal('0.00')
-
-    for pedido in pedidos.only('items_snapshot'):
-        for item in _items_para_correo(pedido.items_snapshot):
-            dato = acumulado.setdefault(
-                item['nombre'], {'unidades': 0, 'ingreso': Decimal('0.00')})
-            dato['unidades'] += item['cantidad']
-            dato['ingreso'] += Decimal(item['subtotal'])
-
-    top = sorted(acumulado.items(), key=lambda kv: kv[1]['ingreso'],
-                 reverse=True)[:5]
-    return [{'nombre': n, 'unidades': d['unidades'],
-             'ingreso': f"{d['ingreso']:.2f}"} for n, d in top]
+    return [{'nombre': d['nombre'], 'unidades': d['unidades'],
+             'ingreso': f"{d['ingreso']:.2f}"}
+            for d in metricas.top_productos(dia, dia, n=5)]
 
 
 @shared_task(
@@ -284,37 +252,26 @@ def reporte_ventas_diario(self, forzar: bool = False) -> dict:
         dict con fecha, hora_corte, conteos, total_facturado, top_productos
         y correo_enviado (todo serializable a JSON).
     """
-    from django.db.models import DecimalField, ExpressionWrapper, F, Sum
     from django.urls import reverse
 
     from configuracion.models import ConfiguracionERP
-    from ventas.models import DetalleVenta, Pedido, Venta
+    from ventas import metricas
 
     ahora = timezone.localtime()
     dia = ahora.date()
     hora_corte = ahora.strftime('%H:%M')
 
-    # Tienda en línea: un pedido pagado sigue contando al enviarse/entregarse.
-    pedidos = Pedido.objects.filter(
-        fecha_pedido__date=dia, estado__in=ESTADOS_COBRADOS)
-    total_pedidos = pedidos.count()
-    total_online = (pedidos.aggregate(t=Sum('total_pagado'))['t']
-                    or Decimal('0.00'))
-
-    # Ventas internas (admin / módulo de ventas); las vacías no cuentan.
-    total_internas = (Venta.objects
-                      .filter(fecha__date=dia, detalles__isnull=False)
-                      .distinct().count())
-    monto_internas = (
-        DetalleVenta.objects.filter(venta__fecha__date=dia)
-        .aggregate(t=Sum(ExpressionWrapper(
-            F('cantidad') * F('precio_unitario'),
-            output_field=DecimalField(max_digits=12, decimal_places=2))))['t']
-        or Decimal('0.00'))
+    # Tienda en línea (un pedido pagado sigue contando al enviarse/entregarse)
+    # y ventas internas con al menos un producto: ver ventas/metricas.py.
+    conteo = metricas.conteo_operaciones(dia, dia)
+    total_pedidos = conteo['pedidos']
+    total_internas = conteo['internas']
+    total_online = metricas.monto_online(dia, dia)
+    monto_internas = metricas.monto_internas(dia, dia)
 
     total_operaciones = total_pedidos + total_internas
     total_facturado = total_online + monto_internas
-    top_productos = (_top_productos_del_dia(dia, pedidos)
+    top_productos = (_top_productos_del_dia(dia)
                      if total_operaciones else [])
 
     resultado = {

@@ -5,7 +5,7 @@
 {% block content %}
 <div class="erp-page-title">
     <h2>🏭 Proveedores</h2>
-    {% if user.is_authenticated %}
+    {% if perms.proveedores.add_proveedor %}
         <a href="{% url 'proveedores:crear' %}"
            class="btn-erp-gold ms-auto">+ Nuevo</a>
     {% endif %}
@@ -17,7 +17,7 @@
         <tr>
             <th>#</th><th>Nombre</th><th>Contacto</th>
             <th>Correo</th><th>Estado</th>
-            {% if user.is_authenticated %}<th>Acciones</th>{% endif %}
+            {% if perms.proveedores.change_proveedor %}<th>Acciones</th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -39,10 +39,10 @@
                     <span class="badge-erp-inactive">Inactivo</span>
                 {% endif %}
             </td>
-            {% if user.is_authenticated %}
+            {% if perms.proveedores.change_proveedor %}
             <td>
-                <a href="{% url 'proveedores:editar' p.pk %}"
-                   class="btn-erp-primary btn-erp-sm">Editar</a>
+                {% if perms.proveedores.change_proveedor %}<a href="{% url 'proveedores:editar' p.pk %}"
+                   class="btn-erp-primary btn-erp-sm">Editar</a>{% endif %}
             </td>
             {% endif %}
         </tr>

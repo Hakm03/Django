@@ -1,0 +1,139 @@
+{% comment %}
+Diálogo «Enviar por correo» del reporte de ventas. Lo incluyen la página del
+reporte y su vista previa. Un botón con data-abre-correo lo abre.
+
+Variables: filtros_ocultos, origen, total_filtrado, max_filas_pdf,
+max_filas_correo, max_destinatarios, canal_texto, user.
+Estilos propios (no dependen de base.html) para funcionar en ambas páginas.
+{% endcomment %}
+<style>
+    .dc {
+        --dc-fondo: #ffffff; --dc-texto: #1A1A2E; --dc-muted: #5A6A7E; --dc-borde: #C8D8EC;
+        --dc-campo: #F5F7FA; --dc-acento: #0A2342; --dc-dorado: #B8860B; --dc-aviso: #FDF8E8;
+        width: min(520px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--dc-borde);
+        border-radius: 14px; background: var(--dc-fondo); color: var(--dc-texto);
+        box-shadow: 0 18px 50px rgba(10,35,66,.35);
+        font: 400 14px/1.45 'Inter','Segoe UI',system-ui,sans-serif;
+    }
+    html[data-theme="dark"] .dc {
+        --dc-fondo: #142033; --dc-texto: #E2EAF4; --dc-muted: #8AA0B8; --dc-borde: #2A3F58;
+        --dc-campo: #0D1B2A; --dc-acento: #2E5F9E; --dc-dorado: #D4AF37; --dc-aviso: #2A2412;
+    }
+    .dc::backdrop { background: rgba(5,15,30,.55); }
+    .dc-cab { display: flex; align-items: center; gap: .5rem; padding: 1rem 1.25rem;
+              border-bottom: 3px solid var(--dc-dorado); }
+    .dc-cab h3 { margin: 0; font-size: 1.05rem; font-family: 'Playfair Display', Georgia, serif; }
+    .dc-cerrar { margin-left: auto; background: none; border: 0; color: var(--dc-muted);
+                 font-size: 1.4rem; line-height: 1; cursor: pointer; padding: .25rem .4rem; }
+    .dc-cuerpo { padding: 1rem 1.25rem; display: grid; gap: .85rem; }
+    .dc label { display: block; font-size: .78rem; font-weight: 600; letter-spacing: .03em;
+                text-transform: uppercase; color: var(--dc-muted); margin-bottom: .3rem; }
+    .dc input[type="text"], .dc input[type="email"], .dc select, .dc textarea {
+        width: 100%; box-sizing: border-box; padding: .55rem .7rem; border-radius: 8px;
+        border: 1px solid var(--dc-borde); background: var(--dc-campo); color: var(--dc-texto);
+        font: inherit;
+    }
+    .dc input:focus-visible, .dc select:focus-visible, .dc textarea:focus-visible,
+    .dc button:focus-visible { outline: 2px solid var(--dc-dorado); outline-offset: 1px; }
+    .dc-ayuda { font-size: .78rem; color: var(--dc-muted); margin-top: .25rem; }
+    .dc-fila { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; }
+    @media (max-width: 480px) { .dc-fila { grid-template-columns: 1fr; } }
+    .dc-check { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
+    .dc-check input { width: 16px; height: 16px; }
+    .dc-resumen { background: var(--dc-aviso); border: 1px solid var(--dc-dorado); border-radius: 8px;
+                  padding: .55rem .75rem; font-size: .85rem; }
+    .dc-pie { display: flex; justify-content: flex-end; gap: .5rem; padding: .9rem 1.25rem 1.1rem;
+              border-top: 1px solid var(--dc-borde); }
+    .dc-btn { height: 38px; padding: 0 1rem; border-radius: 8px; font: inherit; font-weight: 600;
+              cursor: pointer; border: 1px solid var(--dc-borde); background: transparent;
+              color: var(--dc-texto); }
+    .dc-btn-primario { background: var(--dc-acento); border-color: var(--dc-acento); color: #fff; }
+    .dc-btn-primario:disabled { opacity: .6; cursor: progress; }
+</style>
+
+<dialog class="dc" id="dialogo-correo" aria-labelledby="dc-titulo">
+    <form method="post" action="{% url 'reportes:enviar_correo' %}" id="form-correo">
+        {% csrf_token %}
+        {% for clave, valor in filtros_ocultos %}
+            <input type="hidden" name="{{ clave }}" value="{{ valor }}">
+        {% endfor %}
+        <input type="hidden" name="origen" value="{{ origen }}">
+
+        <div class="dc-cab">
+            <h3 id="dc-titulo">✉️ Enviar reporte por correo</h3>
+            <button type="button" class="dc-cerrar" data-cierra-correo aria-label="Cerrar">×</button>
+        </div>
+
+        <div class="dc-cuerpo">
+            <div class="dc-resumen">
+                {{ canal_texto }} · {{ total_filtrado }} registro{{ total_filtrado|pluralize }}
+                con los filtros actuales.
+            </div>
+            <div>
+                <label for="dc-para">Para</label>
+                <input type="text" id="dc-para" name="destinatarios" required maxlength="600"
+                       autocomplete="email" inputmode="email"
+                       placeholder="contador@empresa.com, socio@empresa.com">
+                <div class="dc-ayuda">Hasta {{ max_destinatarios }} correos, separados por coma.</div>
+            </div>
+            <div class="dc-fila">
+                <div>
+                    <label for="dc-formato">Formato del adjunto</label>
+                    <select id="dc-formato" name="formato">
+                        <option value="pdf"{% if total_filtrado > max_filas_pdf %} disabled{% else %} selected{% endif %}>PDF (.pdf){% if total_filtrado > max_filas_pdf %} — máx. {{ max_filas_pdf }}{% endif %}</option>
+                        <option value="excel"{% if total_filtrado > max_filas_pdf %} selected{% endif %}>Excel (.xlsx)</option>
+                        <option value="csv">CSV (.csv)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="dc-asunto">Asunto</label>
+                    <input type="text" id="dc-asunto" name="asunto" maxlength="120"
+                           placeholder="Reporte de ventas · {{ canal_texto }}">
+                </div>
+            </div>
+            <div>
+                <label for="dc-mensaje">Mensaje (opcional)</label>
+                <textarea id="dc-mensaje" name="mensaje" rows="3" maxlength="1000"
+                          placeholder="Te comparto el reporte del periodo…"></textarea>
+            </div>
+            {% if user.email %}
+            <label class="dc-check" style="text-transform:none;letter-spacing:0;font-weight:400;color:inherit;">
+                <input type="checkbox" name="copia_para_mi" value="on"> Enviarme una copia ({{ user.email }})
+            </label>
+            {% endif %}
+            {% if total_filtrado > max_filas_correo %}
+            <div class="dc-resumen">Son más de {{ max_filas_correo }} registros: acota las fechas para poder enviarlo.</div>
+            {% endif %}
+        </div>
+
+        <div class="dc-pie">
+            <button type="button" class="dc-btn" data-cierra-correo>Cancelar</button>
+            <button type="submit" class="dc-btn dc-btn-primario"
+                    {% if total_filtrado > max_filas_correo %}disabled{% endif %}>Enviar</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+(function () {
+    var dialogo = document.getElementById('dialogo-correo');
+    if (!dialogo || typeof dialogo.showModal !== 'function') return;
+    document.querySelectorAll('[data-abre-correo]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            dialogo.showModal();
+            document.getElementById('dc-para').focus();
+        });
+    });
+    dialogo.querySelectorAll('[data-cierra-correo]').forEach(function (b) {
+        b.addEventListener('click', function () { dialogo.close(); });
+    });
+    // Clic fuera del cuadro → cerrar.
+    dialogo.addEventListener('click', function (ev) { if (ev.target === dialogo) dialogo.close(); });
+    // Evita doble envío.
+    document.getElementById('form-correo').addEventListener('submit', function (ev) {
+        var boton = ev.target.querySelector('[type="submit"]');
+        boton.disabled = true;
+        boton.textContent = 'Enviando…';
+    });
+})();
+</script>

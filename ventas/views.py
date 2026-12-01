@@ -28,8 +28,10 @@ from django.contrib.auth.decorators import (
 )
 
 
-class VentaListView(ListView):
+class VentaListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     """Lista paginada de ventas en orden cronológico inverso."""
+
+    permission_required = 'ventas.view_venta'
 
     model               = Venta
     template_name       = 'ventas/lista.html'
@@ -45,8 +47,10 @@ class VentaListView(ListView):
         )
 
 
-class VentaDetailView(DetailView):
+class VentaDetailView(LoginRequiredMixin, PermissionRequiredMixin, DetailView):
     """Detalle de una venta con todas sus líneas de producto."""
+
+    permission_required = 'ventas.view_venta'
 
     model               = Venta
     template_name       = 'ventas/detalle.html'
@@ -126,6 +130,7 @@ def _generar_pdf(html: str) -> bytes:
 
 
 @login_required
+@permission_required('ventas.view_venta', raise_exception=True)
 def venta_pdf(request, venta_id):
     """Descarga la factura de una venta en PDF."""
     venta = get_object_or_404(
@@ -336,6 +341,7 @@ def _error_400(mensaje):
 
 
 @login_required
+@permission_required('ventas.view_venta', raise_exception=True)
 def venta_ticket(request, venta_id):
     """Vista previa del ticket de UNA venta (con Imprimir ▾ y Exportar ▾)."""
     papel = _papel_de_la_peticion(request)
@@ -352,6 +358,7 @@ def venta_ticket(request, venta_id):
 
 
 @login_required
+@permission_required('ventas.view_venta', raise_exception=True)
 def venta_tickets_lote(request):
     """Varias ventas a la vez: ?ids=1&ids=2&formato=html|pdf|xlsx|csv."""
     papel = _papel_de_la_peticion(request)

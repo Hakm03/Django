@@ -26,6 +26,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from productos.models import Producto
+from reportes.signals import invalidar_dashboard   # W19
 from ventas.models import Pedido
 from ventas.tasks import enviar_confirmacion_pedido   # W16
 
@@ -99,19 +100,25 @@ def _manejar_pago_exitoso(payment_intent: dict) -> None:
         return
 
     with transaction.atomic():
+        # Solo pasa a 'pagado' desde 'pendiente' (o 'cancelado': el cliente
+        # pagó un intento viejo y el dinero sí entró). Un pedido ya enviado o
+        # entregado NO regresa a 'pagado' ni vuelve a descontar stock si Stripe
+        # reenvía el evento días después.
         cambiadas = (
             Pedido.objects
-            .filter(pk=pedido.pk)
-            .exclude(estado='pagado')
+            .filter(pk=pedido.pk, estado__in=('pendiente', 'cancelado'))
             .update(estado='pagado')
         )
         if not cambiadas:
             logger.info('Pedido %s ya estaba pagado — sin cambios.',
                         pedido.numero_pedido)
             return
+        registrar_en_historial(pedido.pk, 'Stripe: pago confirmado')
         _descontar_stock(pedido)
 
     logger.info('Pedido %s actualizado a "pagado".', pedido.numero_pedido)
+    # W19: update() no dispara señales → el dashboard se invalida a mano.
+    invalidar_dashboard()
 
     # W16: encolar la confirmación. Solo llegamos aquí en el PRIMER cambio a
     # 'pagado' (eventos duplicados salen arriba), y se hace fuera de la
@@ -138,9 +145,30 @@ def _manejar_pago_fallido(payment_intent: dict) -> None:
         .update(estado='cancelado')
     )
     if cambiadas:
+        registrar_en_historial(pedido_id, 'Stripe: pago rechazado')
         logger.info('Pedido %s cancelado por pago fallido.', pedido_id)
+        invalidar_dashboard()   # W19: cambia "pedidos sin pagar"
     else:
         logger.info('Pedido %s no estaba pendiente — sin cambios.', pedido_id)
+
+
+def registrar_en_historial(pedido_id: int, motivo: str) -> None:
+    """Deja en el historial (W21) un cambio de estado hecho con .update().
+
+    El .update() condicional es la idempotencia del webhook y no se toca;
+    como no pasa por save(), simple_history no lo vería. Solo cuando ya
+    cambió la fila se vuelve a guardar el mismo estado con save() para que
+    quede el registro '~' con su motivo. Un fallo aquí nunca frena el pago.
+    """
+    try:
+        # Savepoint propio: si algo falla, no rompe la transacción del pago.
+        with transaction.atomic():
+            pedido = Pedido.objects.get(pk=pedido_id)
+            pedido._change_reason = motivo
+            pedido.save(update_fields=['estado'])
+    except Exception:
+        logger.exception('Historial: no se pudo registrar «%s» del pedido %s.',
+                         motivo, pedido_id)
 
 
 def _extraer_pedido_id(payment_intent: dict) -> int | None:

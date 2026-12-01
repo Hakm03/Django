@@ -47,10 +47,12 @@ def _cliente_unico():
 
 class ConfigBeatTest(SimpleTestCase):
 
-    def test_schedule_tiene_las_dos_tareas(self):
+    def test_schedule_tiene_las_tareas_diarias(self):
+        # W20 agregó la limpieza diaria de exportaciones viejas.
         tareas = {v['task'] for v in settings.CELERY_BEAT_SCHEDULE.values()}
         self.assertEqual(tareas, {'ventas.verificar_stock_bajo',
-                                  'ventas.reporte_ventas_diario'})
+                                  'ventas.reporte_ventas_diario',
+                                  'reportes.limpiar_exportaciones_viejas'})
 
     def test_ambas_usan_crontab_diario(self):
         for nombre, cfg in settings.CELERY_BEAT_SCHEDULE.items():

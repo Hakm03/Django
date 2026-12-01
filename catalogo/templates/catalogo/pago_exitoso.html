@@ -40,9 +40,14 @@
 
                 <dt class="erp-label">Estado</dt>
                 <dd style="margin:.2rem 0 0;">
-                    <span class="badge-erp-active">
-                        {{ pedido.get_estado_display }}
-                    </span>
+                    {% if pedido.estado == 'pendiente' %}
+                        {# Stripe ya confirmó el pago; el webhook llega segundos después. #}
+                        <span class="badge-erp-gold">Pago en confirmación</span>
+                    {% else %}
+                        <span class="badge-erp-active">
+                            {{ pedido.get_estado_display }}
+                        </span>
+                    {% endif %}
                 </dd>
             </dl>
         </div>

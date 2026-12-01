@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Reporte de ventas</title></head>
+<body style="margin:0;padding:0;background:#F5F7FA;font-family:Arial,Helvetica,sans-serif;color:#1A1A2E;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F7FA;padding:24px 0;">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#FFFFFF;border:1px solid #C8D8EC;border-radius:8px;overflow:hidden;">
+        <tr>
+          <td style="background:#0A2342;padding:22px 28px;border-bottom:4px solid #B8860B;">
+            <div style="font-family:Georgia,'Times New Roman',serif;font-size:22px;color:#FFFFFF;">📋 Reporte de ventas</div>
+            <div style="font-size:13px;color:#D4A017;margin-top:4px;">{{ config.nombre_empresa }} · {{ canal_texto }} · {{ emitido|date:"d/m/Y H:i" }}</div>
+          </td>
+        </tr>
+        <tr>
+          <td bgcolor="#FFFFFF" style="padding:28px;background:#FFFFFF;color:#1A1A2E;font-size:14px;">
+            <p style="margin:0 0 16px;"><strong>{{ remitente }}</strong> te envía este reporte. El archivo va adjunto en formato <strong>{{ formato }}</strong>.</p>
+
+            {% if mensaje %}
+            <div style="background:#E8F0FB;border-left:4px solid #0A2342;border-radius:6px;padding:12px 14px;margin:0 0 18px;white-space:pre-line;">{{ mensaje }}</div>
+            {% endif %}
+
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#1A1A2E;">
+              <tr>
+                <td style="padding:6px 0;border-bottom:1px solid #C8D8EC;">Registros</td>
+                <td align="right" style="padding:6px 0;border-bottom:1px solid #C8D8EC;">{{ filas }}</td>
+              </tr>
+              {% for etiqueta, monto in totales %}
+              <tr>
+                <td style="padding:6px 0;border-bottom:1px solid #C8D8EC;{% if forloop.first %}font-weight:bold;{% endif %}">{{ etiqueta }}</td>
+                <td align="right" style="padding:6px 0;border-bottom:1px solid #C8D8EC;{% if forloop.first %}font-weight:bold;color:#B8860B;{% endif %}">${{ monto|floatformat:2 }}</td>
+              </tr>
+              {% endfor %}
+            </table>
+
+            {% if filtros %}
+            <p style="margin:16px 0 0;font-size:13px;color:#5A6A7E;">Filtros: {{ filtros }}</p>
+            {% endif %}
+
+            <p style="margin:22px 0 0;font-size:12px;color:#5A6A7E;border-top:1px solid #C8D8EC;padding-top:14px;">
+              Enviado desde ERP Django.{% if responder_a %} Si respondes a este correo, la respuesta le llega a {{ remitente }}.{% endif %}
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

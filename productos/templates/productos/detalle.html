@@ -5,15 +5,23 @@
 {% block content %}
 <div class="erp-page-title">
     <h2>📦 {{ producto.nombre }}</h2>
-    {% if user.is_authenticated %}
+    {% if perms.productos.view_producto %}
         <a href="{% url 'productos:imprimir' %}?ids={{ producto.pk }}" target="_blank"
            rel="noopener" class="btn-erp-primary ms-auto">
             <svg class="erp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Vista previa
         </a>
+        <a href="{% url 'productos:historico' producto.pk %}" class="btn-erp-primary"
+           title="Ver quién cambió el precio, el stock u otros datos, y cuándo">
+            📜 Historial
+        </a>
+        {% if perms.productos.change_producto %}
         <a href="{% url 'productos:editar' producto.pk %}"
            class="btn-erp-gold">Editar</a>
+        {% endif %}
+        {% if perms.productos.delete_producto %}
         <a href="{% url 'productos:eliminar' producto.pk %}"
            class="btn-erp-danger">Eliminar</a>
+        {% endif %}
     {% endif %}
 </div>
 
