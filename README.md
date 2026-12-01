@@ -163,6 +163,7 @@ clientes/  proveedores/  productos/  ventas/   módulos del ERP (web + API)
 reportes/      dashboard, reporte filtrable, exportaciones, envío por correo
 configuracion/ datos de la empresa (singleton)
 templates/     base.html y componentes compartidos (tema AzulERP)
+frontend/      diseño nuevo en construcción (se activa con FRONTEND_V2=True; ver frontend/README.md)
 tests/         suites por semana, factories y helpers de permisos
 docs/          guías, planeación de sprints, auditorías; docs/API.md
 fichas/        fichas de sistematización por espiral

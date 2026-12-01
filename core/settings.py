@@ -59,11 +59,21 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'core.urls'
 
+# ── Frontend nuevo (carpeta frontend/) ────────────────────────────────────
+# FRONTEND_V2=True en .env: Django busca las plantillas PRIMERO en
+# frontend/templates/. Lo que no exista ahí sigue saliendo de templates/ y de
+# cada app. Apagado por defecto: Render muestra el diseño actual hasta que se
+# active allá también.
+FRONTEND_V2 = env.bool('FRONTEND_V2', default=False)
+_DIRS_TEMPLATES = [BASE_DIR / 'templates']
+if FRONTEND_V2:
+    _DIRS_TEMPLATES.insert(0, BASE_DIR / 'frontend' / 'templates')
+
 # ── Templates ─────────────────────────────────────────────────────────────
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates'],       # carpeta global de templates
+        'DIRS': _DIRS_TEMPLATES,                # frontend/ (si FRONTEND_V2) y templates/
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -94,7 +104,8 @@ USE_TZ        = True
 # ── Archivos estáticos ────────────────────────────────────────────────────
 STATIC_URL  = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_DIRS = [BASE_DIR / 'static']
+STATICFILES_DIRS = [BASE_DIR / 'static',
+                    BASE_DIR / 'frontend' / 'static']   # CSS/JS del frontend nuevo
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 if 'test' in sys.argv:
     STATICFILES_STORAGE = 'django.contrib.staticfiles.storage.StaticFilesStorage'

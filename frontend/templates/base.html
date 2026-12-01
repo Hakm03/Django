@@ -1,0 +1,116 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+═══ BASE DEL FRONTEND NUEVO ═══════════════════════════════════════════════
+Solo se usa con FRONTEND_V2=True en .env (si no, Django usa templates/base.html).
+
+CONTRATO con las 38 páginas del ERP (todas hacen {% extends "base.html" %}):
+  {% block title %}        texto de la pestaña
+  {% block content %}      el contenido de la página
+  {% block extra_css %}    estilos propios de la página
+  {% block extra_js %}     scripts propios de la página
+  {% block nav_<sección> %} la página escribe "active" en su sección
+No borres ni renombres estos bloques: las páginas dejarían de verse.
+
+Variables que siempre tienes aquí:
+  user, perms (permisos), messages, request, carrito_total_items, carrito_total_productos
+Rol (calculado abajo con perms, sin tocar el backend):
+  gerente · almacen · vendedor · cliente (con sesión, sin grupo) · visitante
+════════════════════════════════════════════════════════════════════════════
+{% endcomment %}
+<html lang="es" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}ERP Django{% endblock %} · ERP Django</title>
+
+    {# Tema guardado ANTES de pintar (evita el parpadeo claro → oscuro) #}
+    <script>
+        try {
+            var t = localStorage.getItem('erpTheme');
+            if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+    </script>
+
+    {# Bootstrap: lo usan las páginas actuales (row, col-md-*, d-flex…). Quítalo cuando ya no lo necesites. #}
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'frontend/css/compat.css' %}">  {# clases del diseño actual #}
+    <link rel="stylesheet" href="{% static 'frontend/css/app.css' %}">     {# TU diseño #}
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body data-rol="{% if perms.ventas.view_pedido %}gerente{% elif perms.productos.change_producto %}almacen{% elif perms.ventas.add_venta %}vendedor{% elif user.is_authenticated %}cliente{% else %}visitante{% endif %}">
+
+<a class="fe-saltar" href="#contenido">Saltar al contenido</a>
+
+<header class="fe-barra">
+    <a class="fe-marca" href="{% url 'inicio' %}">📦 ERP Django</a>
+
+    <button class="fe-menu-btn" type="button" aria-expanded="false" aria-controls="fe-nav"
+            data-fe-menu>☰ <span class="fe-oculto">Menú</span></button>
+
+    <nav class="fe-nav" id="fe-nav" aria-label="Principal">
+        {# ── Interno: cada enlace solo aparece con su permiso ── #}
+        {% if perms.ventas.view_pedido %}
+            <a class="fe-link {% block nav_reportes %}{% endblock %}" href="{% url 'reportes:inicio' %}">Dashboard</a>
+        {% endif %}
+        {% if perms.ventas.view_venta %}
+            <a class="fe-link {% block nav_ventas %}{% endblock %}" href="{% url 'ventas:lista' %}">Ventas</a>
+        {% endif %}
+        <a class="fe-link {% block nav_productos %}{% endblock %}" href="{% url 'productos:lista' %}">Productos</a>
+        {% if perms.clientes.view_cliente %}
+            <a class="fe-link {% block nav_clientes %}{% endblock %}" href="{% url 'clientes:lista' %}">Clientes</a>
+        {% endif %}
+        {% if perms.proveedores.view_proveedor %}
+            <a class="fe-link {% block nav_proveedores %}{% endblock %}" href="{% url 'proveedores:lista' %}">Proveedores</a>
+        {% endif %}
+
+        {# ── Tienda (pública) ── #}
+        <a class="fe-link {% block nav_catalogo %}{% endblock %}" href="{% url 'catalogo:catalogo' %}">Tienda</a>
+        <a class="fe-link" href="{% url 'catalogo:carrito' %}">
+            Carrito{% if carrito_total_items %} <span class="fe-insignia">{{ carrito_total_items }}</span>{% endif %}
+        </a>
+        {% if user.is_staff %}<a class="fe-link" href="/admin/">Admin</a>{% endif %}
+    </nav>
+
+    <div class="fe-cuenta">
+        <button class="fe-tema" type="button" data-fe-tema title="Modo claro / oscuro"
+                aria-label="Cambiar a modo oscuro">🌙</button>
+        {% if user.is_authenticated %}
+            <span class="fe-usuario">{{ user.get_full_name|default:user.username }}</span>
+            <form method="post" action="{% url 'account_logout' %}">
+                {% csrf_token %}
+                <button class="fe-link fe-boton-link" type="submit">Salir</button>
+            </form>
+        {% else %}
+            <a class="fe-link" href="{% url 'account_login' %}">Entrar</a>
+            <a class="fe-link fe-destacado" href="{% url 'account_signup' %}">Crear cuenta</a>
+        {% endif %}
+    </div>
+</header>
+
+{% if messages %}
+<div class="fe-avisos" role="status">
+    {% for m in messages %}
+        <div class="fe-aviso fe-aviso-{{ m.tags|default:'info' }}">
+            <span>{{ m }}</span>
+            <button type="button" aria-label="Cerrar aviso" data-fe-cerrar>×</button>
+        </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<main class="fe-main" id="contenido">
+    <div class="fe-contenedor">
+        {% block content %}{% endblock %}
+    </div>
+</main>
+
+<footer class="fe-pie">
+    ERP Django · Django 5.2
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'frontend/js/app.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>
