@@ -8,10 +8,16 @@ services:
     plan: free                     # plan gratuito para desarrollo académico
     region: oregon                 # us-west región gratuita de Render
     branch: main
+    # Cada línea termina en && (con "|" YAML conserva los saltos de línea).
+    # populate_history (W21): crea el registro inicial del historial de los
+    # productos/pedidos que ya existían; si ya lo tienen, no repite nada.
+    # Solo createsuperuser puede fallar sin detener el build (ya existe).
     buildCommand: |
-      pip install -r requirements.txt && python manage.py collectstatic 
-      --no-input && python manage.py migrate && python manage.py createsuperuser 
-      --noinput || true
+      pip install -r requirements.txt &&
+      python manage.py collectstatic --no-input &&
+      python manage.py migrate &&
+      python manage.py populate_history --auto &&
+      (python manage.py createsuperuser --noinput || true)
     startCommand: gunicorn core.wsgi --workers 2 --timeout 120 --log-file -
     healthCheckPath: /
     envVars:
