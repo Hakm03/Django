@@ -21,11 +21,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.cache import cache
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.http import FileResponse, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from django.views.generic import ListView, TemplateView
 
 from . import exports
@@ -113,7 +114,9 @@ class DashboardView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
 
 # ═══ W20: reporte filtrable y exportación adaptativa ═══════════════════════
 
-PARAMETROS_NO_FILTRO = ('page', 'formato')
+PARAMETROS_NO_FILTRO = ('page', 'formato', 'papel')
+MAX_DESTINATARIOS = 5          # «Enviar por correo»: evita usar el ERP para spam
+MAX_ENVIOS_POR_HORA = 10       # por usuario
 
 
 def _canal(params) -> str:
@@ -129,16 +132,66 @@ def _sin(params, *claves):
     return copia
 
 
-def _monto_total(canal: str, queryset):
-    """Suma del reporte filtrado completo (no solo de la página visible)."""
-    from ventas.metricas import CERO, SUBTOTAL_DETALLE
-    from ventas.models import DetalleVenta
+MAX_PENDIENTES_PANEL = 10
 
-    if canal == 'online':
-        return queryset.aggregate(t=Sum('total_pagado'))['t'] or CERO
-    return (DetalleVenta.objects
-            .filter(venta__in=queryset.values('pk'))
-            .aggregate(t=Sum(SUBTOTAL_DETALLE))['t'] or CERO)
+
+def _filtros_de(params, canal: str):
+    """Parámetros del reporte (sin paginación ni formato) con el canal fijo."""
+    filtros = _sin(params, *PARAMETROS_NO_FILTRO)
+    filtros['canal'] = canal
+    return filtros
+
+
+def _estado_elegido(filtro) -> str:
+    form = filtro.form
+    if form.is_valid() and form.cleaned_data.get('estado'):
+        return form.cleaned_data['estado']
+    return 'cobrados'
+
+
+def _panel_pendientes(canal: str, filtro, filtros) -> dict | None:
+    """Pedidos pendientes de pago, mostrados APARTE del reporte de la tienda.
+
+    Solo aparece en la pestaña de la tienda y cuando el estado elegido no
+    los incluye ya en la tabla principal ('pendiente' o 'todos').
+    """
+    if canal != 'online' or _estado_elegido(filtro) in ('pendiente', 'todos'):
+        return None
+    qs = exports.pendientes_de_pago(filtros)
+    resumen = qs.order_by().aggregate(n=Count('pk'), monto=Sum('total_pagado'))
+    if not resumen['n']:
+        return None
+    ver_todos = _sin(filtros, 'estado')
+    ver_todos['estado'] = 'pendiente'
+    return {
+        'filas':      list(exports.filas_reporte('online', qs[:MAX_PENDIENTES_PANEL])),
+        'cantidad':   resumen['n'],
+        'monto':      f"{resumen['monto'] or 0:.2f}",
+        'qs_ver_todos': ver_todos.urlencode(),
+    }
+
+
+def _contexto_reporte(canal: str, filtro, queryset, filtros) -> dict:
+    """Datos comunes de la página del reporte y de su vista previa."""
+    resumen = exports.resumen_montos(canal, queryset)
+    return {
+        'filtro':         filtro,
+        'canal':          canal,
+        'canal_texto':    'Tienda en línea' if canal == 'online' else 'Ventas internas',
+        'monto_total':    f"{resumen['total']:.2f}",
+        'resumen':        resumen,
+        'totales':        exports.filas_de_totales(resumen),
+        'pendientes':     _panel_pendientes(canal, filtro, filtros),
+        'qs_filtros':     filtros.urlencode(),
+        # Campos ocultos del formulario «Enviar por correo».
+        'filtros_ocultos': [(k, v) for k, v in filtros.items()
+                            if k in exports.PARAMETROS_FILTRO and v],
+        'umbral_async':   exports.UMBRAL_ASYNC,
+        'max_filas_pdf':  exports.MAX_FILAS_PDF,
+        'max_filas_correo': exports.MAX_FILAS_CORREO,
+        'max_destinatarios': MAX_DESTINATARIOS,
+        'horas_espera_stripe': exports.HORAS_ESPERA_STRIPE,
+    }
 
 
 class ReporteVentasView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
@@ -155,24 +208,93 @@ class ReporteVentasView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs) -> dict:
         ctx = super().get_context_data(**kwargs)
-        filtros = _sin(self.request.GET, *PARAMETROS_NO_FILTRO)
-        filtros['canal'] = self.canal
+        filtros = _filtros_de(self.request.GET, self.canal)
+        ctx.update(_contexto_reporte(self.canal, self.filtro, self.object_list,
+                                     filtros))
         ctx.update({
-            'filtro':         self.filtro,
-            'canal':          self.canal,
             'filas':          list(exports.filas_reporte(self.canal,
                                                          ctx['object_list'])),
             'total_filtrado': ctx['paginator'].count,
-            'monto_total':    f'{_monto_total(self.canal, self.object_list):.2f}',
-            # Paginación y botones de exportar conservan los filtros (sin 'page').
-            'qs_filtros':     filtros.urlencode(),
             # Pestañas: conservan fechas y cliente, no lo propio de cada canal.
             'qs_comun':       _sin(filtros, 'canal', 'producto', 'estado').urlencode(),
-            'umbral_async':   exports.UMBRAL_ASYNC,
-            'max_filas_pdf':  exports.MAX_FILAS_PDF,
             'hay_filtros':    any(k != 'canal' and v for k, v in filtros.items()),
+            'origen':         'reporte',
         })
         return ctx
+
+
+# Hojas para imprimir la vista previa. La llave llega por ?papel= y SOLO se
+# usa para buscar en este diccionario.
+PAPELES_REPORTE = {
+    'a4h':    {'etiqueta': 'A4 horizontal', 'detalle': '297 × 210 mm',
+               'pagina': 'A4 landscape', 'margen': '12mm', 'ancho': '297mm',
+               'ancho_impresion': '100%', 'fuente': '9pt'},
+    'cartah': {'etiqueta': 'Carta horizontal', 'detalle': '279 × 216 mm',
+               'pagina': 'letter landscape', 'margen': '12mm', 'ancho': '279mm',
+               'ancho_impresion': '100%', 'fuente': '9pt'},
+    'a4':     {'etiqueta': 'A4 vertical', 'detalle': '210 × 297 mm',
+               'pagina': 'A4', 'margen': '12mm', 'ancho': '210mm',
+               'ancho_impresion': '100%', 'fuente': '8.5pt'},
+    'carta':  {'etiqueta': 'Carta vertical', 'detalle': '216 × 279 mm',
+               'pagina': 'letter', 'margen': '12mm', 'ancho': '216mm',
+               'ancho_impresion': '100%', 'fuente': '8.5pt'},
+}
+
+
+@login_required
+@permission_required(PERMISO_REPORTES, raise_exception=True)
+def vista_previa_reporte(request):
+    """Vista previa del reporte filtrado: Imprimir ▾, Exportar ▾ y Enviar por correo.
+
+    Muestra hasta MAX_FILAS_VISTA_PREVIA registros; los totales siempre son
+    del reporte completo.
+    """
+    from configuracion.models import ConfiguracionERP
+
+    papel = request.GET.get('papel', 'a4h').strip().lower()
+    if papel not in PAPELES_REPORTE:
+        return HttpResponseBadRequest(
+            'Papel no válido. Permitidos: ' + ', '.join(PAPELES_REPORTE) + '.',
+            content_type='text/plain; charset=utf-8')
+
+    canal = _canal(request.GET)
+    filtros = _filtros_de(request.GET, canal)
+    filtro, queryset = exports.queryset_reporte(canal, request.GET)
+    total = queryset.count()
+    limite = exports.MAX_FILAS_VISTA_PREVIA
+
+    def _url(formato):
+        return f"{reverse('reportes:exportar')}?{filtros.urlencode()}&formato={formato}"
+
+    formatos = [
+        {'etiqueta': 'PDF', 'detalle': ('Documento (.pdf)' if total <= limite
+                                        else f'Solo hasta {limite} registros'),
+         'url': _url('pdf')},
+        {'etiqueta': 'Excel', 'detalle': 'Hoja de cálculo (.xlsx)', 'url': _url('excel')},
+        {'etiqueta': 'CSV', 'detalle': 'Texto separado por comas (.csv)', 'url': _url('csv')},
+    ]
+    ctx = _contexto_reporte(canal, filtro, queryset, filtros)
+    ctx.update({
+        'filas':          list(exports.filas_reporte(canal, queryset[:limite])),
+        'total_filtrado': total,
+        'recortado':      total > limite,
+        'limite_vista':   limite,
+        'descripcion_filtros': exports.describir_filtros(filtro),
+        'empresa':        ConfiguracionERP.get_instance(),
+        'emitido':        timezone.localtime(),
+        'papel_info':     PAPELES_REPORTE[papel],
+        'vp_titulo':      f'Reporte de ventas · {ctx["canal_texto"]} — vista previa',
+        'vp_correo':      True,
+        'hojas_js': {
+            'actual': papel,
+            'clave_guardado': 'erp_hoja_reporte_ventas',
+            'hojas': PAPELES_REPORTE,
+        },
+        'formatos':       formatos,
+        'origen':         'vista_previa',
+        'url_volver':     f"{reverse('reportes:reporte_ventas')}?{filtros.urlencode()}",
+    })
+    return render(request, 'reportes/reporte_vista_previa.html', ctx)
 
 
 @login_required
@@ -190,8 +312,7 @@ def exportar_reporte(request):
         return HttpResponseBadRequest('Formato o canal no válido.',
                                       content_type='text/plain; charset=utf-8')
 
-    filtros = _sin(request.GET, *PARAMETROS_NO_FILTRO)
-    filtros['canal'] = canal
+    filtros = _filtros_de(request.GET, canal)
     filtro, queryset = exports.queryset_reporte(canal, request.GET)
     total = queryset.count()
 
@@ -199,30 +320,23 @@ def exportar_reporte(request):
         messages.warning(
             request,
             f'Son {total} registros: el PDF admite hasta {exports.MAX_FILAS_PDF}. '
-            'Exporta en Excel o acota el rango de fechas.')
+            'Exporta en Excel o CSV, o acota el rango de fechas.')
         return redirect(f"{reverse('reportes:reporte_ventas')}?{filtros.urlencode()}")
 
-    if total > exports.UMBRAL_ASYNC:
+    if total > exports.UMBRAL_ASYNC and formato in exports.FORMATOS_ASYNC:
         return _exportar_en_segundo_plano(request, canal, formato, filtros, total)
 
-    nombre = exports.nombre_archivo(canal, formato)
-    if formato == 'excel':
-        respuesta = HttpResponse(
-            exports.generar_excel(canal, queryset),
-            content_type=('application/vnd.openxmlformats-officedocument.'
-                          'spreadsheetml.sheet'))
-    else:
-        try:
-            pdf = exports.generar_pdf(canal, queryset,
-                                      exports.describir_filtros(filtro))
-        except (ImportError, OSError):
-            logger.exception('WeasyPrint no está disponible en este servidor')
-            return HttpResponse(
-                'El generador de PDF no está disponible en este servidor. '
-                'Exporta en Excel.', status=503,
-                content_type='text/plain; charset=utf-8')
-        respuesta = HttpResponse(pdf, content_type='application/pdf')
-    respuesta['Content-Disposition'] = f'attachment; filename="{nombre}"'
+    try:
+        contenido = exports.generar_archivo(canal, formato, queryset, filtro)
+    except (ImportError, OSError):
+        logger.exception('WeasyPrint no está disponible en este servidor')
+        return HttpResponse(
+            'El generador de PDF no está disponible en este servidor. '
+            'Exporta en Excel o CSV.', status=503,
+            content_type='text/plain; charset=utf-8')
+    respuesta = HttpResponse(contenido, content_type=exports.TIPOS_CONTENIDO[formato])
+    respuesta['Content-Disposition'] = (
+        f'attachment; filename="{exports.nombre_archivo(canal, formato)}"')
     return respuesta
 
 
@@ -286,3 +400,98 @@ def descargar_exportacion(request, exportacion_id: int):
         archivo, as_attachment=True,
         filename=(f'reporte_{exportacion.canal}_{exportacion.creado:%Y-%m-%d}'
                   f'_{exportacion.pk}.{exportacion.extension}'))
+
+
+# ═══ W20 (ampliación): enviar el reporte por correo ═══════════════════════
+
+def _volver(origen: str, filtros) -> str:
+    """URL a la que se regresa después de enviar (lista blanca de orígenes)."""
+    nombre = ('reportes:vista_previa' if origen == 'vista_previa'
+              else 'reportes:reporte_ventas')
+    return f'{reverse(nombre)}?{filtros.urlencode()}'
+
+
+def _cupo_de_envios(usuario) -> bool:
+    """True si el usuario aún puede enviar correos esta hora (y lo cuenta)."""
+    clave = f'reportes_envios_correo_{usuario.pk}'
+    if cache.add(clave, 1, 3600):
+        return True
+    try:
+        usados = cache.incr(clave)
+    except ValueError:              # la clave caducó entre add() e incr()
+        cache.set(clave, 1, 3600)
+        return True
+    return usados <= MAX_ENVIOS_POR_HORA
+
+
+@login_required
+@permission_required(PERMISO_REPORTES, raise_exception=True)
+@require_POST
+def enviar_reporte_correo(request):
+    """Envía el reporte filtrado como adjunto a los correos que elija el usuario.
+
+    El archivo se genera en Celery (en local, modo EAGER: al momento).
+    Límites: MAX_DESTINATARIOS por envío, MAX_ENVIOS_POR_HORA por usuario,
+    MAX_FILAS_PDF para PDF y MAX_FILAS_CORREO para Excel/CSV.
+    """
+    from django.http import QueryDict
+
+    from .forms import EnviarReporteForm
+    from .tasks import enviar_reporte_por_correo
+
+    canal = _canal(request.POST)
+    filtros = QueryDict(mutable=True)
+    for clave in exports.PARAMETROS_FILTRO:
+        valor = request.POST.get(clave, '').strip()
+        if valor:
+            filtros[clave] = valor
+    filtros['canal'] = canal
+    volver = _volver(request.POST.get('origen', ''), filtros)
+
+    form = EnviarReporteForm(request.POST, max_destinatarios=MAX_DESTINATARIOS)
+    if not form.is_valid():
+        errores = ' '.join(e for lista in form.errors.values() for e in lista)
+        messages.error(request, f'No se envió el correo. {errores}')
+        return redirect(volver)
+
+    datos = form.cleaned_data
+    _filtro, queryset = exports.queryset_reporte(canal, filtros)
+    total = queryset.count()
+    limite = (exports.MAX_FILAS_PDF if datos['formato'] == 'pdf'
+              else exports.MAX_FILAS_CORREO)
+    if total > limite:
+        messages.error(request, f'Son {total} registros: para enviarlo por correo '
+                                f'en {datos["formato"].upper()} el límite es {limite}. '
+                                'Acota las fechas o descárgalo con Exportar.')
+        return redirect(volver)
+
+    if not _cupo_de_envios(request.user):
+        messages.error(request, f'Llegaste al límite de {MAX_ENVIOS_POR_HORA} '
+                                'envíos por hora. Intenta más tarde.')
+        return redirect(volver)
+
+    destinatarios = list(datos['destinatarios'])
+    if datos['copia_para_mi'] and request.user.email and \
+            request.user.email.lower() not in (d.lower() for d in destinatarios):
+        destinatarios.append(request.user.email)
+
+    try:
+        resultado = enviar_reporte_por_correo.delay(
+            request.user.pk, canal, datos['formato'], filtros.dict(),
+            destinatarios, datos['asunto'], datos['mensaje'])
+    except Exception:
+        logger.exception('No se pudo enviar el reporte por correo.')
+        messages.error(request, 'No se pudo enviar el correo. Intenta de nuevo '
+                                'en unos minutos.')
+        return redirect(volver)
+
+    # En modo EAGER (local/tests) ya sabemos cómo terminó; con Redis, aún no.
+    info = resultado.result if resultado.ready() else None
+    if isinstance(info, dict) and info.get('estado') == 'error':
+        messages.error(request, f"No se envió el correo: {info.get('razon')}")
+    elif info is None:
+        messages.info(request, 'El reporte se está enviando a: '
+                               f"{', '.join(destinatarios)}.")
+    else:
+        messages.success(request, f'Reporte enviado a: {", ".join(destinatarios)}.')
+    return redirect(volver)

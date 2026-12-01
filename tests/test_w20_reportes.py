@@ -246,7 +246,7 @@ class ExportacionInmediataTest(Base):
         self.assertIn('reporte_online_', r['Content-Disposition'])
 
     def test_formato_o_canal_invalido_400(self):
-        self.assertEqual(self._exportar(formato='csv').status_code, 400)
+        self.assertEqual(self._exportar(formato='zip').status_code, 400)
         self.assertEqual(self._exportar(formato='excel', canal='x').status_code, 400)
 
     def test_pdf_sin_weasyprint_responde_503(self):

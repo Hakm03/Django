@@ -65,10 +65,12 @@
             {% endfor %}
         </tbody>
         <tfoot>
+            {% for etiqueta, monto in totales %}
             <tr class="total">
-                <td colspan="5" class="der">TOTAL GENERAL</td>
-                <td class="der">${{ total_general|floatformat:2 }}</td>
+                <td colspan="5" class="der">{{ etiqueta }}</td>
+                <td class="der">${{ monto|floatformat:2 }}</td>
             </tr>
+            {% endfor %}
         </tfoot>
     </table>
 </body>

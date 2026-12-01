@@ -13,6 +13,8 @@ urlpatterns = [
     # Reporte filtrable (W20): ?canal=internas|online + filtros
     path('ventas/', views.ReporteVentasView.as_view(), name='reporte_ventas'),
     path('exportar/', views.exportar_reporte, name='exportar'),
+    path('vista-previa/', views.vista_previa_reporte, name='vista_previa'),
+    path('enviar-correo/', views.enviar_reporte_correo, name='enviar_correo'),
     path('exportacion/<int:exportacion_id>/', views.exportacion_en_proceso,
          name='exportacion_en_proceso'),
     path('exportacion/<int:exportacion_id>/descargar/',

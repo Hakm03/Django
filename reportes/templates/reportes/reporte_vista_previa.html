@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reporte de ventas — vista previa</title>
+<!-- Tamaño de hoja: lo reemplaza el JS de la barra al elegir otra hoja en Imprimir -->
+<style id="vp-estilo-pagina">@page { size: {{ papel_info.pagina }}; margin: {{ papel_info.margen }}; }</style>
+<style>
+    :root {
+        --vp-ancho: {{ papel_info.ancho }};
+        --vp-ancho-print: {{ papel_info.ancho_impresion }};
+        --vp-fuente: {{ papel_info.fuente }};
+        --pg-fondo: #e9edf3;
+    }
+    html[data-theme="dark"] { --pg-fondo: #0D1B2A; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Liberation Sans", "DejaVu Sans", Arial, sans-serif;
+           font-size: var(--vp-fuente); color: #222; background: var(--pg-fondo); }
+
+    .avisos { max-width: calc(100% - 2rem); width: var(--vp-ancho); margin: 1rem auto 0;
+              font: 500 14px/1.4 'Inter','Segoe UI',system-ui,sans-serif; }
+    .aviso { padding: .65rem .9rem; border-radius: 8px; margin-bottom: .5rem; border: 1px solid; }
+    .aviso-success { background: #E8F6EE; border-color: #2E8B57; color: #1D5C3A; }
+    .aviso-error   { background: #FCEBEB; border-color: #C0392B; color: #7B241C; }
+    .aviso-info, .aviso-warning { background: #FDF8E8; border-color: #B8860B; color: #5C4306; }
+    .volver { display: inline-block; margin-top: .25rem; color: #2E5F9E; font-size: 13px; }
+    html[data-theme="dark"] .volver { color: #8EC3FF; }
+
+    .pagina { width: var(--vp-ancho); max-width: calc(100% - 2rem); margin: 1rem auto 2rem;
+              padding: 12mm; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.25); }
+    .encabezado { border-bottom: 3px solid #B8860B; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; color: #0A2342; font-size: 16pt; }
+    h2 { margin: 18px 0 6px; color: #8A6508; font-size: 11.5pt; }
+    .sub { color: #555; font-size: 9pt; margin-top: 3px; }
+    .nota { color: #666; font-size: 8.5pt; margin: 6px 0 0; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }   /* el encabezado se repite en cada hoja */
+    th { background: #0A2342; color: #fff; padding: 5px; text-align: left; font-size: 8.5pt; }
+    td { padding: 4px 5px; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tr { page-break-inside: avoid; }
+    tbody tr:nth-child(even) td { background: #F5F7FA; }
+    .der { text-align: right; white-space: nowrap; }
+    tfoot td { border-top: 2px solid #B8860B; border-bottom: none; background: #FDF8E8; font-weight: 700; }
+    .pend th { background: #8A6508; }
+    .chip { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 7.5pt;
+            background: #FDF0C8; color: #6B4E06; white-space: nowrap; }
+    .chip.demorado { background: #F6D5D1; color: #7B241C; }
+
+    @media print {
+        body { background: #fff; }
+        .avisos { display: none; }
+        .pagina { width: var(--vp-ancho-print); max-width: none; margin: 0; padding: 0; box-shadow: none; }
+        th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+
+{% include "includes/vp_barra.html" %}
+
+<div class="avisos">
+    {% for m in messages %}
+        <div class="aviso aviso-{{ m.tags|default:'info' }}" role="status">{{ m }}</div>
+    {% endfor %}
+    <a class="volver" href="{{ url_volver }}">← Volver al reporte con estos filtros</a>
+</div>
+
+<main class="pagina">
+    <div class="encabezado">
+        <h1>Reporte de ventas · {{ canal_texto }}</h1>
+        <div class="sub">
+            {{ empresa.nombre_empresa }} · {{ total_filtrado }} registro{{ total_filtrado|pluralize }}
+            · emitido {{ emitido|date:"d/m/Y H:i" }}
+            {% if descripcion_filtros %}<br>{{ descripcion_filtros }}{% endif %}
+        </div>
+        {% if canal == 'online' and not resumen.mixto and resumen.etiqueta == 'Total cobrado' %}
+            <p class="nota">Incluye solo pedidos cobrados (pagado, enviado o entregado).</p>
+        {% endif %}
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Folio</th><th>Fecha</th><th>Cliente</th><th>Productos</th>
+                <th>Estado</th><th class="der">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for f in filas %}
+            <tr>
+                <td>{{ f.folio }}</td>
+                <td style="white-space:nowrap;">{{ f.fecha }}</td>
+                <td>{{ f.cliente }}</td>
+                <td>{{ f.productos }}</td>
+                <td>{{ f.estado }}</td>
+                <td class="der">${{ f.total|floatformat:2 }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6">Sin registros con estos filtros.</td></tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            {% for etiqueta, monto in totales %}
+            <tr><td colspan="5" class="der">{{ etiqueta }}</td><td class="der">${{ monto|floatformat:2 }}</td></tr>
+            {% endfor %}
+        </tfoot>
+    </table>
+    {% if recortado %}
+        <p class="nota">Se muestran los primeros {{ limite_vista }} de {{ total_filtrado }} registros;
+            los totales son del reporte completo. Para todos los renglones, exporta en Excel o CSV.</p>
+    {% endif %}
+
+    {% if pendientes %}
+    <h2>⏳ Pendientes de pago — aparte, no incluidos en el total ({{ pendientes.cantidad }} · ${{ pendientes.monto }})</h2>
+    <table class="pend">
+        <thead>
+            <tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Situación</th><th class="der">Total</th></tr>
+        </thead>
+        <tbody>
+            {% for f in pendientes.filas %}
+            <tr>
+                <td>{{ f.folio }}</td>
+                <td style="white-space:nowrap;">{{ f.fecha }}</td>
+                <td>{{ f.cliente }}</td>
+                <td>{% if f.demorado %}<span class="chip demorado">Sin pago (+{{ horas_espera_stripe }} h)</span>{% else %}<span class="chip">Esperando a Stripe</span>{% endif %}</td>
+                <td class="der">${{ f.total|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% if pendientes.cantidad > pendientes.filas|length %}
+        <p class="nota">Se muestran los {{ pendientes.filas|length }} más recientes.</p>
+    {% endif %}
+    {% endif %}
+</main>
+
+{% include "reportes/includes/dialogo_correo.html" %}
+</body>
+</html>

@@ -36,6 +36,8 @@
         letter-spacing: .04em;
         margin-top: .3rem;
     }
+    .kpi-enlace { text-decoration: none; color: inherit; transition: border-color .15s, transform .15s; }
+    .kpi-enlace:hover { border-color: var(--clr-gold); transform: translateY(-2px); }
     .kpi-tile.alerta { border-color: var(--clr-danger); }
     .kpi-tile.alerta .valor { color: var(--clr-danger); }
     .chart-card {
@@ -96,10 +98,11 @@
         <div class="valor">{{ stock_critico }}</div>
         <div class="etiqueta">Stock crítico (&lt; {{ umbral_stock }})</div>
     </div>
-    <div class="kpi-tile">
+    <a class="kpi-tile kpi-enlace" href="{% url 'reportes:reporte_ventas' %}?canal=online&amp;estado=pendiente"
+       title="Ver los pedidos que esperan la confirmación de Stripe">
         <div class="valor">{{ pedidos_pendientes }}</div>
-        <div class="etiqueta">Pedidos sin pagar</div>
-    </div>
+        <div class="etiqueta">Pedidos sin pagar →</div>
+    </a>
     <div class="kpi-tile gold">
         <div class="valor">${{ revenue_mensual }}</div>
         <div class="etiqueta">Ventas del mes</div>

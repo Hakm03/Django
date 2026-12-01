@@ -64,7 +64,8 @@ class PedidoReporteFilter(django_filters.FilterSet):
         widget=forms.Select(attrs={'class': 'erp-input'}))
     estado = django_filters.ChoiceFilter(
         choices=[('cobrados', 'Cobrados (pagado, enviado, entregado)')]
-        + Pedido.ESTADO_CHOICES + [('todos', 'Todos los estados')],
+        + Pedido.ESTADO_CHOICES
+        + [('todos', 'Todos (con pendientes y cancelados)')],
         label='Estado', empty_label=None, method='filtrar_estado',
         widget=forms.Select(attrs={'class': 'erp-input'}))
 

@@ -27,6 +27,30 @@
     .rep-nota { color: var(--clr-muted); font-size: .8rem; }
     .rep-tabla-wrap { overflow-x: auto; }
     .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .rep-desglose { display: flex; gap: .5rem; flex-wrap: wrap; margin: -.4rem 0 1rem; }
+    .rep-chip {
+        display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .65rem;
+        border-radius: 14px; font-size: .78rem; border: 1px solid var(--clr-border);
+        background: var(--clr-surface); color: var(--clr-muted); white-space: nowrap;
+    }
+    .rep-chip strong { color: var(--clr-text); font-variant-numeric: tabular-nums; }
+    .estado { display: inline-block; padding: .1rem .55rem; border-radius: 10px;
+              font-size: .76rem; font-weight: 600; white-space: nowrap; }
+    .estado-pagado, .estado-enviado, .estado-entregado {
+        background: rgba(46,139,87,.15); color: var(--clr-ok); }
+    .estado-pendiente { background: rgba(212,160,23,.18); color: var(--clr-amber, #B8860B); }
+    .estado-cancelado { background: rgba(192,57,43,.14); color: var(--clr-danger); }
+    .rep-pendientes {
+        border: 1px dashed var(--clr-amber, #B8860B); border-radius: 12px;
+        background: var(--clr-surface); padding: 1rem 1.15rem; margin-top: 1.5rem;
+    }
+    .rep-pendientes h3 { margin: 0; font-size: 1rem; color: var(--clr-amber, #B8860B); }
+    .rep-pendientes .cab { display: flex; flex-wrap: wrap; gap: .5rem 1rem;
+                           align-items: baseline; margin-bottom: .6rem; }
+    .rep-pendientes .cab a { margin-left: auto; font-size: .85rem; }
+    .rep-pendientes p { color: var(--clr-muted); font-size: .82rem; margin: 0 0 .75rem; }
+    .demorado { color: var(--clr-danger); font-size: .75rem; }
+    .btn-correo { cursor: pointer; font: inherit; }
 </style>
 {% endblock %}
 
@@ -50,15 +74,15 @@
     <form method="get" style="margin-top:.5rem;">
         <input type="hidden" name="canal" value="{{ canal }}">
         <div class="row g-3 align-items-end">
-            <div class="col-md-5">
+            <div class="col-lg-4 col-md-6">
                 <label class="erp-label">Rango de fechas (desde · hasta)</label>
                 <div class="rep-fechas">{{ filtro.form.fecha }}</div>
             </div>
-            <div class="col-md-3">
+            <div class="col-lg-3 col-md-6">
                 <label class="erp-label" for="{{ filtro.form.cliente.id_for_label }}">Cliente</label>
                 {{ filtro.form.cliente }}
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-3 col-md-6">
                 {% if canal == 'online' %}
                     <label class="erp-label" for="{{ filtro.form.estado.id_for_label }}">Estado</label>
                     {{ filtro.form.estado }}
@@ -67,7 +91,7 @@
                     {{ filtro.form.producto }}
                 {% endif %}
             </div>
-            <div class="col-md-2">
+            <div class="col-lg-2 col-md-6">
                 <button type="submit" class="btn-erp-primary w-100">Filtrar</button>
             </div>
         </div>
@@ -88,25 +112,43 @@
 
 <!-- Exportar (conserva los filtros) + resumen -->
 <div class="rep-acciones">
+    <a href="{% url 'reportes:vista_previa' %}?{{ qs_filtros }}" target="_blank" rel="noopener"
+       class="btn-erp-primary">👁 Vista previa</a>
     <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=excel"
-       class="btn-erp-gold">📊 Exportar Excel</a>
+       class="btn-erp-gold">📊 Excel</a>
     {% if total_filtrado <= max_filas_pdf %}
         <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=pdf"
-           class="btn-erp-primary">📄 Exportar PDF</a>
-    {% else %}
+           class="btn-erp-primary">📄 PDF</a>
+    {% endif %}
+    <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=csv"
+       class="btn-erp-primary">🧾 CSV</a>
+    <button type="button" class="btn-erp-primary btn-correo" data-abre-correo>✉️ Enviar por correo</button>
+    {% if total_filtrado > max_filas_pdf %}
         <span class="rep-nota" title="El PDF admite hasta {{ max_filas_pdf }} registros">
             PDF disponible hasta {{ max_filas_pdf }} registros
         </span>
     {% endif %}
     {% if total_filtrado > umbral_async %}
-        <span class="rep-nota">⏳ Más de {{ umbral_async }} registros: se generará en
+        <span class="rep-nota">⏳ Más de {{ umbral_async }} registros: Excel y PDF se generan en
             segundo plano y te avisaremos por correo.</span>
     {% endif %}
     <div class="rep-resumen">
         <span>{{ total_filtrado }} registro{{ total_filtrado|pluralize }}</span>
-        <span>Total: <strong>${{ monto_total }}</strong></span>
+        <span>{{ resumen.etiqueta }}: <strong>${{ monto_total }}</strong></span>
     </div>
 </div>
+{% if resumen.mixto %}
+<div class="rep-desglose" aria-label="Desglose por estado">
+    <span class="rep-chip">✅ Cobrado <strong>${{ resumen.cobrado|floatformat:2 }}</strong></span>
+    {% if resumen.por_confirmar %}
+        <span class="rep-chip">⏳ Por confirmar <strong>${{ resumen.por_confirmar|floatformat:2 }}</strong></span>
+    {% endif %}
+    {% if resumen.cancelado %}
+        <span class="rep-chip">✕ Cancelado <strong>${{ resumen.cancelado|floatformat:2 }}</strong></span>
+    {% endif %}
+    <span class="rep-chip">Solo lo cobrado se suma al total</span>
+</div>
+{% endif %}
 
 <!-- Resultados -->
 {% if filas %}
@@ -129,7 +171,16 @@
             <td style="white-space:nowrap;">{{ f.fecha }}</td>
             <td>{{ f.cliente }}</td>
             <td style="font-size:.85rem;color:var(--clr-muted);">{{ f.productos }}</td>
-            {% if canal == 'online' %}<td>{{ f.estado }}</td>{% endif %}
+            {% if canal == 'online' %}
+            <td>
+                <span class="estado estado-{{ f.estado_clave }}">{{ f.estado }}</span>
+                {% if f.estado_clave == 'pendiente' %}
+                    <div class="{% if f.demorado %}demorado{% else %}rep-nota{% endif %}">
+                        {% if f.demorado %}Sin pago (+{{ horas_espera_stripe }} h){% else %}hace {{ f.fecha_dt|timesince }}{% endif %}
+                    </div>
+                {% endif %}
+            </td>
+            {% endif %}
             <td class="num" style="font-weight:600;color:var(--clr-gold);">${{ f.total|floatformat:2 }}</td>
         </tr>
         {% endfor %}
@@ -157,10 +208,53 @@
 <div class="erp-alert-info">No se encontraron ventas con los filtros seleccionados.</div>
 {% endif %}
 
+{% if pendientes %}
+<!-- Pendientes de pago: APARTE, no se suman al total del reporte -->
+<section class="rep-pendientes" aria-labelledby="titulo-pendientes">
+    <div class="cab">
+        <h3 id="titulo-pendientes">⏳ Pendientes de pago · {{ pendientes.cantidad }}</h3>
+        <span class="rep-nota">${{ pendientes.monto }} sin confirmar</span>
+        <a href="?{{ pendientes.qs_ver_todos }}">Ver todos →</a>
+    </div>
+    <p>
+        Stripe puede tardar unos minutos en confirmar un pago; mientras tanto el pedido
+        queda pendiente y <strong>no se cuenta como venta</strong>. Si pasan más de
+        {{ horas_espera_stripe }} h sin pago, la sesión de Stripe ya caducó y casi seguro
+        es un carrito abandonado.
+    </p>
+    <div class="rep-tabla-wrap">
+    <table class="erp-table">
+        <thead>
+            <tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Situación</th><th class="num">Total</th></tr>
+        </thead>
+        <tbody>
+            {% for f in pendientes.filas %}
+            <tr>
+                <td style="font-weight:600;">{{ f.folio }}</td>
+                <td style="white-space:nowrap;">{{ f.fecha }}</td>
+                <td>{{ f.cliente }}</td>
+                <td>
+                    {% if f.demorado %}
+                        <span class="estado estado-cancelado">Sin pago (+{{ horas_espera_stripe }} h)</span>
+                    {% else %}
+                        <span class="estado estado-pendiente">Esperando a Stripe · hace {{ f.fecha_dt|timesince }}</span>
+                    {% endif %}
+                </td>
+                <td class="num">${{ f.total|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</section>
+{% endif %}
+
 {% if canal == 'online' %}
 <p class="rep-nota" style="margin-top:1rem;">
     Por defecto se muestran los pedidos cobrados (pagado, enviado o entregado),
-    igual que en el dashboard y el reporte diario.
+    igual que en el dashboard y el reporte diario. Los pendientes de pago van aparte.
 </p>
 {% endif %}
+
+{% include "reportes/includes/dialogo_correo.html" %}
 {% endblock %}

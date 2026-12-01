@@ -141,6 +141,88 @@ def _avisar_por_correo(exportacion) -> None:
     ExportacionReporte.objects.filter(pk=exportacion.pk).update(correo_enviado=True)
 
 
+@shared_task(
+    bind=True,
+    max_retries=2,
+    default_retry_delay=60,
+    name='reportes.enviar_reporte_por_correo',
+)
+def enviar_reporte_por_correo(self, usuario_id: int, canal: str, formato: str,
+                              filtros: dict, destinatarios: list,
+                              asunto: str = '', mensaje: str = '') -> dict:
+    """Genera el reporte filtrado y lo manda como adjunto a `destinatarios`.
+
+    Responder al correo le llega a quien lo envió (reply_to). El mensaje del
+    usuario se escapa en la versión HTML (autoescape de Django).
+    PDF sin WeasyPrint → error sin reintentos; fallo del proveedor → reintento.
+    """
+    from django.contrib.auth import get_user_model
+    from django.core.mail import EmailMultiAlternatives
+    from django.template.loader import render_to_string
+
+    from configuracion.models import ConfiguracionERP
+    from reportes import exports
+
+    usuario = get_user_model().objects.filter(pk=usuario_id).first()
+    if usuario is None:
+        return {'estado': 'error', 'razon': 'el usuario ya no existe'}
+    if canal not in exports.CANALES or formato not in exports.FORMATOS:
+        return {'estado': 'error', 'razon': 'canal o formato no válido'}
+
+    filtro, queryset = exports.queryset_reporte(canal, filtros)
+    try:
+        contenido = exports.generar_archivo(canal, formato, queryset, filtro)
+    except (ImportError, OSError):
+        logger.exception('[reporte_correo] WeasyPrint no disponible.')
+        return {'estado': 'error',
+                'razon': 'el generador de PDF no está disponible en este '
+                         'servidor; envíalo en Excel o CSV'}
+
+    config = ConfiguracionERP.get_instance()
+    resumen = exports.resumen_montos(canal, queryset)
+    canal_texto = 'Tienda en línea' if canal == 'online' else 'Ventas internas'
+    remitente = usuario.get_full_name() or usuario.get_username()
+    asunto = asunto or f'Reporte de ventas · {canal_texto} · {config.nombre_empresa}'
+    contexto = {
+        'config':      config,
+        'canal_texto': canal_texto,
+        'remitente':   remitente,
+        'mensaje':     mensaje,
+        'filas':       queryset.count(),
+        'totales':     exports.filas_de_totales(resumen),
+        'filtros':     exports.describir_filtros(filtro),
+        'formato':     exports.EXTENSIONES[formato].upper(),
+        'emitido':     timezone.localtime(),
+        'responder_a': bool(usuario.email),
+    }
+    texto = (
+        f'{remitente} te envía un reporte de ventas ({canal_texto}).\n\n'
+        + (f'{mensaje}\n\n' if mensaje else '')
+        + (f"Filtros: {contexto['filtros']}\n" if contexto['filtros'] else '')
+        + f"Registros: {contexto['filas']}\n"
+        + ''.join(f'{etiqueta}: ${monto:.2f}\n' for etiqueta, monto in contexto['totales'])
+        + '\nEl reporte va adjunto.\n'
+    )
+    correo = EmailMultiAlternatives(
+        subject=asunto, body=texto, from_email=settings.DEFAULT_FROM_EMAIL,
+        to=destinatarios, reply_to=[usuario.email] if usuario.email else None)
+    correo.attach_alternative(
+        render_to_string('reportes/email/reporte_adjunto.html', contexto), 'text/html')
+    correo.attach(exports.nombre_archivo(canal, formato), contenido,
+                  exports.TIPOS_CONTENIDO[formato].split(';')[0])
+    try:
+        correo.send(fail_silently=False)
+    except Exception as exc:
+        logger.exception('[reporte_correo] Falló el envío a %s.', destinatarios)
+        if self.request.is_eager:
+            # En local no tiene sentido reintentar en el mismo hilo.
+            return {'estado': 'error', 'razon': 'el proveedor de correo lo rechazó'}
+        raise self.retry(exc=exc)
+    logger.info('[reporte_correo] Reporte %s/%s enviado por %s a %s.',
+                canal, formato, usuario.get_username(), destinatarios)
+    return {'estado': 'ok', 'destinatarios': destinatarios}
+
+
 @shared_task(name='reportes.limpiar_exportaciones_viejas')
 def limpiar_exportaciones_viejas(horas: int = EXPORTACION_HORAS_VIDA) -> dict:
     """Borra el archivo y el registro de exportaciones con más de `horas`.
