@@ -66,4 +66,26 @@ reportes y el correo diario.
 | Descarga protegida (dueño + permiso), nunca la URL pública de `/media/` | ✅ W20 |
 | Limpieza diaria de exportaciones de más de 48 h (Celery Beat 03:30) | ✅ W20 |
 | Tests W20 (+41) → 396 tests OK (6 skipped) | ✅ W20 |
-| Histórico de precios (simple-history) | ⏳ W21 |
+
+## Sprint Backlog — ampliación W20 (pedida por el desarrollador)
+
+| Tarea | Estado |
+|---|---|
+| Pedidos pendientes de pago (Stripe aún no confirma) en un panel aparte; nunca suman al total; > 24 h = sin pago | ✅ W20+ |
+| «Todos los estados» desglosa cobrado / por confirmar / cancelado (pantalla, Excel, CSV, PDF) | ✅ W20+ |
+| Exportación a CSV (siempre inmediata, sin inyección de fórmulas) | ✅ W20+ |
+| Vista previa imprimible del reporte (Imprimir ▾ / Exportar ▾) | ✅ W20+ |
+| Enviar el reporte filtrado por correo como adjunto (máx. 5 destinatarios, 10 envíos/hora) | ✅ W20+ |
+| Tests de la ampliación (+39) → 435 tests OK | ✅ W20+ |
+
+## Sprint Backlog — actualización W21
+
+| Tarea | Estado |
+|---|---|
+| `django-simple-history==3.10.1` + middleware de usuario + sin «Revertir» | ✅ W21 |
+| `HistoricalRecords` en `Producto` y `Pedido` (migraciones `0005` en cada app) | ✅ W21 |
+| Webhook y checkout registran sus cambios de estado hechos con `.update()` | ✅ W21 |
+| `HistoricoProductoView`: línea de tiempo, cambios de precio con variación %, gráfica | ✅ W21 |
+| Admin con botón «Historial» (`SimpleHistoryAdmin`) en productos y pedidos | ✅ W21 |
+| `populate_history --auto` en local (en Render, tras desplegar) | ✅ local / ⏳ Render |
+| Tests W21 (+23) → 458 tests OK (6 skipped) | ✅ W21 |

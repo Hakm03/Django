@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework.authtoken',    # ← agrega
     'django_filters',              # W13: filtros del catálogo
+    'simple_history',              # W21: historial de cambios (Producto, Pedido)
     'whitenoise.runserver_nostatic',
     'clientes',
     'proveedores',
@@ -52,6 +53,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'allauth.account.middleware.AccountMiddleware',   # requerido por allauth
+    # W21: guarda en el historial QUIÉN hizo cada cambio (después de Auth).
+    'simple_history.middleware.HistoryRequestMiddleware',
 ]
 
 ROOT_URLCONF = 'core.urls'
@@ -361,3 +364,7 @@ else:
             'LOCATION': 'erp-local',
         }
     }
+
+# ── DJANGO-SIMPLE-HISTORY (W21) ────────────────────────────────────────────
+# Solo auditoría: sin botón «Revertir» en el admin.
+SIMPLE_HISTORY_REVERT_DISABLED = True

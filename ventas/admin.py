@@ -3,6 +3,7 @@
 import logging
 
 from django.contrib import admin, messages
+from simple_history.admin import SimpleHistoryAdmin
 
 from .models import DetalleVenta, Pedido, Venta
 
@@ -49,8 +50,8 @@ class DetalleVentaAdmin(admin.ModelAdmin):
 
 
 @admin.register(Pedido)
-class PedidoAdmin(admin.ModelAdmin):
-    """Admin de pedidos de e-commerce."""
+class PedidoAdmin(SimpleHistoryAdmin):
+    """Admin de pedidos de e-commerce (W21: botón «Historial»)."""
 
     list_display   = ['numero_pedido', 'cliente', 'estado',
                       'fecha_pedido', 'total_pagado', 'correo_enviado']

@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Historial · {{ producto.nombre }}{% endblock %}
+{% block nav_productos %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+    .hist-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+    @media (max-width: 800px) { .hist-kpis { grid-template-columns: repeat(2, 1fr); } }
+    .hist-kpi {
+        background: var(--clr-surface); border: 1px solid var(--clr-border); border-radius: 10px;
+        padding: 1rem .8rem; text-align: center; box-shadow: var(--shadow-sm);
+    }
+    .hist-kpi .valor { font-size: 1.35rem; font-weight: 700; color: var(--clr-navy);
+                       font-variant-numeric: tabular-nums; }
+    [data-theme="dark"] .hist-kpi .valor { color: var(--clr-sky); }
+    .hist-kpi.gold .valor { color: var(--clr-gold); }
+    .hist-kpi .etiqueta { font-size: .72rem; color: var(--clr-muted); text-transform: uppercase;
+                          letter-spacing: .04em; margin-top: .3rem; }
+    .sube  { color: var(--clr-danger); }
+    .baja  { color: var(--clr-ok); }
+
+    .hist-card { background: var(--clr-surface); border: 1px solid var(--clr-border);
+                 border-radius: 12px; padding: 1.25rem; box-shadow: var(--shadow-sm); margin-bottom: 1.5rem; }
+    .hist-card h4 { font-family: 'Playfair Display', serif; font-size: 1.05rem; color: var(--clr-navy);
+                    margin: 0 0 1rem; }
+    [data-theme="dark"] .hist-card h4 { color: var(--clr-sky); }
+
+    /* Línea de tiempo */
+    .linea { list-style: none; margin: 0; padding: 0 0 0 1.4rem; position: relative; }
+    .linea::before { content: ''; position: absolute; left: .45rem; top: .3rem; bottom: .3rem;
+                     width: 2px; background: var(--clr-border); }
+    .evento { position: relative; margin-bottom: 1rem; padding: .85rem 1rem;
+              background: var(--clr-surface); border: 1px solid var(--clr-border);
+              border-left: 4px solid var(--clr-sky); border-radius: 10px; }
+    .evento::before { content: ''; position: absolute; left: -1.3rem; top: 1.05rem;
+                      width: 12px; height: 12px; border-radius: 50%;
+                      background: var(--clr-sky); border: 2px solid var(--clr-surface); }
+    .evento.precio { border-left-color: var(--clr-gold); background: var(--clr-cream); }
+    .evento.precio::before { background: var(--clr-gold); }
+    .evento.alta::before { background: var(--clr-ok); }
+    .evento.alta { border-left-color: var(--clr-ok); }
+    .evento.baja::before, .evento.baja { border-left-color: var(--clr-danger); }
+    .evento.baja::before { background: var(--clr-danger); }
+    .evento .cab { display: flex; flex-wrap: wrap; gap: .3rem .9rem; align-items: baseline; }
+    .evento .tipo { font-weight: 700; }
+    .evento .meta { color: var(--clr-muted); font-size: .82rem; }
+    .evento .motivo { font-size: .8rem; background: var(--clr-ice); border-radius: 10px;
+                      padding: .05rem .55rem; color: var(--clr-muted); }
+    .precio-grande { font-size: 1.05rem; font-weight: 700; margin: .45rem 0 .2rem;
+                     font-variant-numeric: tabular-nums; }
+    .precio-grande .ant { color: var(--clr-muted); text-decoration: line-through; font-weight: 500; }
+    .cambios { margin: .5rem 0 0; padding: 0; list-style: none; font-size: .88rem; }
+    .cambios li { padding: .15rem 0; }
+    .cambios .campo { font-weight: 600; }
+    .cambios .ant { color: var(--clr-muted); text-decoration: line-through; }
+    .cambios .stock { color: var(--clr-sky); }
+    .nota { color: var(--clr-muted); font-size: .8rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="erp-page-title">
+    <h2>📜 Historial · {{ producto.nombre }}</h2>
+    <a href="{% url 'productos:detalle' producto.pk %}" class="btn-erp-primary btn-erp-sm ms-auto">← Volver al producto</a>
+</div>
+
+<div class="hist-kpis">
+    <div class="hist-kpi">
+        <div class="valor">{{ total }}</div>
+        <div class="etiqueta">Registros en el historial</div>
+    </div>
+    <div class="hist-kpi gold">
+        <div class="valor">{{ cambios_precio }}</div>
+        <div class="etiqueta">Cambios de precio</div>
+    </div>
+    <div class="hist-kpi">
+        <div class="valor">
+            ${{ producto.precio }}
+            {% if variacion_total %}
+                <small class="{% if variacion_total > 0 %}sube{% else %}baja{% endif %}" style="font-size:.75rem;">
+                    {% if variacion_total > 0 %}▲ +{% else %}▼ {% endif %}{{ variacion_total }}%
+                </small>
+            {% endif %}
+        </div>
+        <div class="etiqueta">Precio actual · original ${{ precio_original }}</div>
+    </div>
+    <div class="hist-kpi">
+        <div class="valor" style="font-size:1rem;">{{ ultima|date:"d/m/Y H:i"|default:"—" }}</div>
+        <div class="etiqueta">Último cambio</div>
+    </div>
+</div>
+
+{% if grafica_precio.data|length > 1 %}
+<div class="hist-card">
+    <h4>💲 Evolución del precio</h4>
+    <canvas id="graficaPrecio" height="70" role="img" aria-label="Evolución del precio del producto"></canvas>
+</div>
+{{ grafica_precio|json_script:"datos-precio" }}
+{% endif %}
+
+<div class="hist-card">
+    <h4>🕒 Cambios (más reciente primero)</h4>
+    {% if registros %}
+    <ol class="linea">
+        {% for r in registros %}
+        <li class="evento {% if r.precio_cambio %}precio{% else %}{{ r.tipo_clave }}{% endif %}">
+            <div class="cab">
+                <span class="tipo">{% if r.precio_cambio %}💲 Cambio de precio{% else %}{{ r.tipo }}{% endif %}</span>
+                <span class="meta">{{ r.registro.history_date|date:"d/m/Y H:i" }} · {{ r.usuario }}</span>
+                {% if r.motivo %}<span class="motivo">{{ r.motivo }}</span>{% endif %}
+            </div>
+
+            {% if r.precio_cambio %}
+            <div class="precio-grande">
+                <span class="ant">${{ r.precio.anterior }}</span> → ${{ r.precio.nuevo }}
+                <span class="{% if r.precio.sube %}sube{% else %}baja{% endif %}" style="font-size:.85rem;">
+                    ({% if r.precio.sube %}+{% endif %}{{ r.precio.variacion }}%)
+                </span>
+            </div>
+            {% endif %}
+
+            {% if r.tipo_clave == 'alta' %}
+                <div class="nota">Precio inicial ${{ r.registro.precio }} · stock {{ r.registro.stock }}</div>
+            {% elif r.sin_cambios %}
+                <div class="nota">Se guardó sin cambiar ningún dato.</div>
+            {% endif %}
+
+            {% if r.cambios %}
+            <ul class="cambios">
+                {% for c in r.cambios %}
+                    {% if c.campo != 'precio' %}
+                    <li class="{% if c.campo == 'stock' %}stock{% endif %}">
+                        <span class="campo">{{ c.etiqueta }}:</span>
+                        {% if c.anterior %}<span class="ant">{{ c.anterior }}</span> → {% endif %}{{ c.nuevo }}
+                    </li>
+                    {% endif %}
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% if recortado %}
+        <p class="nota">Se muestran los {{ max_registros }} cambios más recientes de {{ total }}.</p>
+    {% endif %}
+    {% else %}
+        <div class="erp-alert-info">
+            Este producto aún no tiene historial. Los productos creados antes de activar el historial
+            lo obtienen con <code>python manage.py populate_history --auto</code>.
+        </div>
+    {% endif %}
+    <p class="nota" style="margin-top:1rem;">
+        Los descuentos de stock por ventas de la tienda en línea no aparecen aquí: se aplican de forma
+        atómica al confirmar el pago y no pasan por la edición del producto.
+    </p>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if grafica_precio.data|length > 1 %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    'use strict';
+    if (typeof Chart === 'undefined') { return; }
+    var datos = JSON.parse(document.getElementById('datos-precio').textContent);
+    function token(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+    function dinero(v) { return '$' + Number(v).toLocaleString('es-MX', { minimumFractionDigits: 2 }); }
+    var grafica = null;
+    function dibujar() {
+        if (grafica) { grafica.destroy(); }
+        Chart.defaults.color = token('--clr-muted');
+        Chart.defaults.borderColor = token('--clr-border');
+        grafica = new Chart(document.getElementById('graficaPrecio'), {
+            type: 'line',
+            data: { labels: datos.labels, datasets: [{
+                label: 'Precio', data: datos.data, stepped: true,
+                borderColor: token('--clr-gold'), pointBackgroundColor: token('--clr-gold'),
+                backgroundColor: 'rgba(184,134,11,.12)', fill: true }] },
+            options: { responsive: true,
+                plugins: { legend: { display: false },
+                           tooltip: { callbacks: { label: function (c) { return dinero(c.parsed.y); } } } },
+                scales: { y: { ticks: { callback: dinero } } } }
+        });
+    }
+    dibujar();
+    new MutationObserver(dibujar).observe(document.documentElement,
+        { attributes: true, attributeFilter: ['data-theme'] });
+})();
+</script>
+{% endif %}
+{% endblock %}

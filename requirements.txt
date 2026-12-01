@@ -32,3 +32,4 @@ redis==5.0.1
 kombu==5.3.7
 flower==2.0.1
 django-anymail==13.1
+django-simple-history==3.10.1
