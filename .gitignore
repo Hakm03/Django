@@ -35,3 +35,4 @@ htmlcov/
 .coverage
 .coverage.*
 coverage.xml
+db_diseno.sqlite3

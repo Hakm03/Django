@@ -16,7 +16,23 @@ frontend/
     └── js/app.js             ← tema claro/oscuro, menú móvil, avisos
 ```
 
-## 1. Encenderlo (solo en tu PC)
+## 0. Modo diseño (recomendado para jugar con el diseño)
+
+```powershell
+python manage.py diseno              # http://127.0.0.1:8001/
+python manage.py diseno --reiniciar  # empezar de cero con datos nuevos
+```
+
+Levanta el ERP **completo** con el frontend nuevo, pero sobre una base de datos **aparte**
+(`db_diseno.sqlite3`, ignorada por Git) llena de datos de prueba. La primera vez muestra las
+contraseñas de `gerente_demo`, `vendedor_demo`, `almacen_demo` y `cliente_demo`. Tus datos
+de `db.sqlite3` no se tocan; correos a la consola y sin Stripe real. Usa el puerto 8001,
+así puedes tener el sitio normal (8000) abierto al mismo tiempo para comparar.
+
+Flujo: editas en `frontend/` → guardas → refrescas el navegador. Cuando te guste, lo
+"acoplas" sin hacer nada extra: es el mismo código que usa el sitio real.
+
+## 1. Encenderlo en el sitio normal (solo en tu PC)
 
 Agrega a tu `.env`:
 

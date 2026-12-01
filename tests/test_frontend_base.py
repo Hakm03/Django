@@ -140,3 +140,21 @@ class ComandoDemoTest(TestCase):
                          {'pendiente', 'pagado', 'enviado', 'entregado', 'cancelado'})
         call_command('preparar_demo_frontend', stdout=io.StringIO())   # segunda vez
         self.assertEqual(Producto.objects.count(), 20)
+
+
+class ModoDisenoTest(TestCase):
+
+    def test_settings_de_diseno_aislan_la_base_y_activan_el_frontend(self):
+        import importlib
+        diseno = importlib.import_module('core.settings_diseno')
+        self.assertTrue(diseno.FRONTEND_V2)
+        self.assertEqual(diseno.TEMPLATES[0]['DIRS'][0],
+                         settings.BASE_DIR / 'frontend' / 'templates')
+        self.assertEqual(diseno.DATABASES['default']['NAME'].name, 'db_diseno.sqlite3')
+        self.assertEqual(diseno.STRIPE_SECRET_KEY, '')
+        self.assertIn('console', diseno.EMAIL_BACKEND)
+
+    @override_settings(DEBUG=False)
+    def test_comando_diseno_se_niega_sin_debug(self):
+        with self.assertRaisesMessage(CommandError, 'DEBUG=True'):
+            call_command('diseno', stdout=io.StringIO())

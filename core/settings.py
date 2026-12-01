@@ -110,6 +110,20 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 if 'test' in sys.argv:
     STATICFILES_STORAGE = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 
+    # Tests: sin ruido en consola. Muchos tests simulan errores A PROPÓSITO
+    # (Stripe caído, WeasyPrint ausente, firma inválida…) y el código los
+    # registra con logger.exception. Aquí van a un NullHandler; los tests que
+    # necesitan verlos usan assertLogs(), que los captura igual.
+    import warnings
+    LOGGING = {
+        'version': 1,
+        'disable_existing_loggers': False,
+        'handlers': {'nulo': {'class': 'logging.NullHandler'}},
+        'root': {'handlers': ['nulo'], 'level': 'WARNING'},
+    }
+    # WhiteNoise avisa que staticfiles/ no existe (no se corre collectstatic en tests).
+    warnings.filterwarnings('ignore', message=r'No directory at: .*staticfiles')
+
 # ── Archivos media ────────────────────────────────────────────────────────
 MEDIA_URL  = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
@@ -234,7 +248,7 @@ JAZZMIN_UI_TWEAKS = {
     'sidebar_nav_legacy_style': False,
     'sidebar_nav_flat_style':   False,
     'theme':                    'default',
-    'dark_mode_theme':          None,
+    'default_theme_mode':       'light',   # reemplaza a 'dark_mode_theme' (obsoleto)
     'button_classes': {
         'primary':   'btn-primary',
         'secondary': 'btn-secondary',
