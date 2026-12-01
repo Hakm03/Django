@@ -15,6 +15,9 @@ urlpatterns = [
     path('exportar/', views.exportar_reporte, name='exportar'),
     path('vista-previa/', views.vista_previa_reporte, name='vista_previa'),
     path('enviar-correo/', views.enviar_reporte_correo, name='enviar_correo'),
+    # Historial de un pedido de la tienda (W21)
+    path('pedido/<int:pedido_id>/historial/', views.HistorialPedidoView.as_view(),
+         name='historial_pedido'),
     path('exportacion/<int:exportacion_id>/', views.exportacion_en_proceso,
          name='exportacion_en_proceso'),
     path('exportacion/<int:exportacion_id>/descargar/',

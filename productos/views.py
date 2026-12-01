@@ -9,7 +9,7 @@ import logging
 from datetime import date
 from decimal import Decimal
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
@@ -79,7 +79,7 @@ class ProductoDetailView(DetailView):
         """Pre-carga FKs para evitar queries adicionales en el template."""
         return Producto.objects.select_related('categoria', 'proveedor')
 
-class ProductoCreateView(LoginRequiredMixin, CreateView):
+class ProductoCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
     """Formulario para crear un nuevo producto.
 
     LoginRequiredMixin PRIMERO en la herencia (obligatorio).
@@ -89,6 +89,7 @@ class ProductoCreateView(LoginRequiredMixin, CreateView):
     model         = Producto
     form_class    = ProductoForm
     template_name = 'productos/crear.html'
+    permission_required = 'productos.add_producto'
     success_url   = reverse_lazy('productos:lista')  # reverse_lazy (no reverse)
 
     def form_valid(self, form):
@@ -101,8 +102,10 @@ class ProductoCreateView(LoginRequiredMixin, CreateView):
         return response
 
 
-class ProductoUpdateView(LoginRequiredMixin, UpdateView):
+class ProductoUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
     """Formulario para editar un producto existente."""
+
+    permission_required = 'productos.change_producto'
 
     model         = Producto
     form_class    = ProductoForm
@@ -331,6 +334,7 @@ def _respuesta_pdf(ids=None):
 
 
 @login_required
+@permission_required('productos.view_producto', raise_exception=True)
 def exportar_inventario(request):
     """Descarga el inventario en el formato elegido (?formato=xlsx|csv|pdf).
 
@@ -355,6 +359,7 @@ def exportar_inventario(request):
 
 
 @login_required
+@permission_required('productos.view_producto', raise_exception=True)
 def exportar_excel(request):
     """Descarga el inventario completo en .xlsx (ruta anterior, siempre Excel)."""
     return _respuesta_xlsx()
@@ -376,6 +381,7 @@ PAPELES_INVENTARIO = {
 
 
 @login_required
+@permission_required('productos.view_producto', raise_exception=True)
 def inventario_imprimir(request):
     """Vista previa del inventario: Imprimir ▾ (hoja) y Exportar ▾ (formato).
 

@@ -19,8 +19,10 @@ from .models import Cliente
 
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 
-class ClienteListView(ListView):
-    """Lista paginada de clientes activos."""
+class ClienteListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
+    """Lista paginada de clientes activos (datos personales: requiere permiso)."""
+
+    permission_required = 'clientes.view_cliente'
 
     model               = Cliente
     template_name       = 'clientes/lista.html'
@@ -31,8 +33,10 @@ class ClienteListView(ListView):
         return Cliente.objects.filter(activo=True).order_by('nombre')
 
 
-class ClienteDetailView(DetailView):
+class ClienteDetailView(LoginRequiredMixin, PermissionRequiredMixin, DetailView):
     """Detalle de un cliente con su historial de ventas."""
+
+    permission_required = 'clientes.view_cliente'
 
     model               = Cliente
     template_name       = 'clientes/detalle.html'
@@ -49,8 +53,10 @@ class ClienteDetailView(DetailView):
         return ctx
 
 
-class ClienteCreateView(LoginRequiredMixin, CreateView):
+class ClienteCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
     """Formulario para crear un nuevo cliente."""
+
+    permission_required = 'clientes.add_cliente'
 
     model         = Cliente
     form_class    = ClienteForm
@@ -66,8 +72,10 @@ class ClienteCreateView(LoginRequiredMixin, CreateView):
         return response
 
 
-class ClienteUpdateView(LoginRequiredMixin, UpdateView):
+class ClienteUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
     """Formulario para editar un cliente."""
+
+    permission_required = 'clientes.change_cliente'
 
     model         = Cliente
     form_class    = ClienteForm

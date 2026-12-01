@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Historial · {{ pedido.numero_pedido }}{% endblock %}
+{% block nav_reportes %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ph-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 860px) { .ph-grid { grid-template-columns: 1fr; } }
+    .ph-card { background: var(--clr-surface); border: 1px solid var(--clr-border); border-radius: 12px;
+               padding: 1.25rem; box-shadow: var(--shadow-sm); }
+    .ph-card h4 { font-family: 'Playfair Display', serif; font-size: 1.05rem; color: var(--clr-navy); margin: 0 0 1rem; }
+    [data-theme="dark"] .ph-card h4 { color: var(--clr-sky); }
+    .ph-dato { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0;
+               border-bottom: 1px solid var(--clr-border); font-size: .9rem; }
+    .ph-dato span:first-child { color: var(--clr-muted); }
+    .ph-items { margin: .75rem 0 0; padding: 0; list-style: none; font-size: .88rem; }
+    .ph-items li { display: flex; justify-content: space-between; padding: .2rem 0; }
+    .estado { display: inline-block; padding: .1rem .55rem; border-radius: 10px; font-size: .78rem; font-weight: 600; }
+    .estado-pagado, .estado-enviado, .estado-entregado { background: rgba(46,139,87,.15); color: var(--clr-ok); }
+    .estado-pendiente { background: rgba(212,160,23,.18); color: var(--clr-amber); }
+    .estado-cancelado { background: rgba(192,57,43,.14); color: var(--clr-danger); }
+
+    .linea { list-style: none; margin: 0; padding: 0 0 0 1.4rem; position: relative; }
+    .linea::before { content: ''; position: absolute; left: .45rem; top: .3rem; bottom: .3rem;
+                     width: 2px; background: var(--clr-border); }
+    .evento { position: relative; margin-bottom: .9rem; padding: .75rem .95rem; border-radius: 10px;
+              border: 1px solid var(--clr-border); border-left: 4px solid var(--clr-sky); }
+    .evento::before { content: ''; position: absolute; left: -1.3rem; top: .95rem; width: 12px; height: 12px;
+                      border-radius: 50%; background: var(--clr-sky); border: 2px solid var(--clr-surface); }
+    .evento.alta { border-left-color: var(--clr-ok); }
+    .evento.alta::before { background: var(--clr-ok); }
+    .evento.baja { border-left-color: var(--clr-danger); }
+    .evento.baja::before { background: var(--clr-danger); }
+    .evento .cab { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; }
+    .evento .tipo { font-weight: 700; }
+    .evento .meta { color: var(--clr-muted); font-size: .82rem; }
+    .evento .motivo { font-size: .78rem; background: var(--clr-ice); border-radius: 10px;
+                      padding: .05rem .55rem; color: var(--clr-muted); }
+    .cambios { margin: .45rem 0 0; padding: 0; list-style: none; font-size: .88rem; }
+    .cambios .ant { color: var(--clr-muted); text-decoration: line-through; }
+    .nota { color: var(--clr-muted); font-size: .8rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="erp-page-title">
+    <h2>🧾 {{ pedido.numero_pedido }}</h2>
+    <a href="{{ volver }}" class="btn-erp-primary btn-erp-sm ms-auto">← Reporte de la tienda</a>
+</div>
+
+<div class="ph-grid">
+    <div class="ph-card">
+        <h4>Datos actuales</h4>
+        <div class="ph-dato"><span>Estado</span><span class="estado estado-{{ pedido.estado }}">{{ pedido.get_estado_display }}</span></div>
+        <div class="ph-dato"><span>Cliente</span><span>{{ pedido.cliente.nombre }}</span></div>
+        <div class="ph-dato"><span>Fecha</span><span>{{ pedido.fecha_pedido|date:"d/m/Y H:i" }}</span></div>
+        <div class="ph-dato"><span>Total</span><strong style="color:var(--clr-gold);">${{ pedido.total_pagado|default:"0.00" }}</strong></div>
+        <div class="ph-dato"><span>Recibo enviado</span><span>{{ pedido.correo_enviado|yesno:"Sí,No" }}</span></div>
+        {% if items %}
+        <ul class="ph-items">
+            {% for i in items %}
+            <li><span>{{ i.nombre }} × {{ i.cantidad }}</span><span>${{ i.subtotal|floatformat:2 }}</span></li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+
+    <div class="ph-card">
+        <h4>🕒 Historial ({{ total }})</h4>
+        {% if eventos %}
+        <ol class="linea">
+            {% for e in eventos %}
+            <li class="evento {{ e.clave }}">
+                <div class="cab">
+                    <span class="tipo">{{ e.tipo }}</span>
+                    <span class="meta">{{ e.registro.history_date|date:"d/m/Y H:i:s" }} · {{ e.usuario }}</span>
+                    {% if e.motivo %}<span class="motivo">{{ e.motivo }}</span>{% endif %}
+                </div>
+                {% if e.clave == 'alta' %}
+                    <div class="nota">Estado inicial: {{ e.estado }}</div>
+                {% elif e.cambios %}
+                <ul class="cambios">
+                    {% for c in e.cambios %}
+                    <li><strong>{{ c.etiqueta }}:</strong> <span class="ant">{{ c.anterior }}</span> → {{ c.nuevo }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                    <div class="nota">Se guardó sin cambiar datos.</div>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ol>
+        {% if recortado %}<p class="nota">Se muestran los cambios más recientes.</p>{% endif %}
+        {% else %}
+            <div class="erp-alert-info">Este pedido aún no tiene historial (se creó antes de activarlo).</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

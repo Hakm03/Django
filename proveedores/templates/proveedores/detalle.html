@@ -5,7 +5,7 @@
 {% block content %}
 <div class="erp-page-title">
     <h2>🏭 {{ proveedor.nombre }}</h2>
-    {% if user.is_authenticated %}
+    {% if perms.proveedores.change_proveedor %}
         <a href="{% url 'proveedores:editar' proveedor.pk %}"
            class="btn-erp-gold ms-auto">Editar</a>
     {% endif %}

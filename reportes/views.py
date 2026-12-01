@@ -495,3 +495,81 @@ def enviar_reporte_correo(request):
     else:
         messages.success(request, f'Reporte enviado a: {", ".join(destinatarios)}.')
     return redirect(volver)
+
+
+# ═══ W21: historial de un pedido de la tienda ══════════════════════════════
+
+CAMPOS_PEDIDO_OCULTOS = ('items_snapshot',)   # no cambia; solo ensuciaría
+
+
+def _valor_pedido(campo: str, valor, estados: dict) -> str:
+    from decimal import Decimal
+
+    if valor in (None, ''):
+        return '—'
+    if campo == 'estado':
+        return estados.get(valor, valor)
+    if isinstance(valor, bool):
+        return 'Sí' if valor else 'No'
+    if isinstance(valor, Decimal):
+        return f'${valor:,.2f}'
+    return str(valor)
+
+
+class HistorialPedidoView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    """Línea de tiempo de un pedido: estados, quién los cambió y por qué.
+
+    Los cambios de Stripe aparecen con su motivo («Stripe: pago confirmado»)
+    y usuario «Sistema»; los del admin, con el usuario que los hizo.
+    """
+
+    template_name = 'reportes/pedido_historial.html'
+    permission_required = PERMISO_REPORTES
+    MAX_REGISTROS = 100
+
+    def get_context_data(self, **kwargs) -> dict:
+        from ventas.metricas import filas_snapshot
+        from ventas.models import Pedido
+
+        ctx = super().get_context_data(**kwargs)
+        pedido = get_object_or_404(Pedido.objects.select_related('cliente'),
+                                   pk=kwargs['pedido_id'])
+        estados = dict(Pedido.ESTADO_CHOICES)
+        etiquetas = {f.name: str(f.verbose_name) for f in Pedido._meta.fields}
+        registros = list(pedido.history.select_related('history_user')
+                         .order_by('-history_date', '-history_id')[:self.MAX_REGISTROS + 1])
+        eventos = []
+        for i, registro in enumerate(registros[:self.MAX_REGISTROS]):
+            anterior = registros[i + 1] if i + 1 < len(registros) else None
+            cambios = []
+            if anterior is not None and registro.history_type == '~':
+                delta = registro.diff_against(anterior,
+                                              excluded_fields=CAMPOS_PEDIDO_OCULTOS)
+                for c in delta.changes:
+                    cambios.append({
+                        'campo':    c.field,
+                        'etiqueta': etiquetas.get(c.field, c.field),
+                        'anterior': _valor_pedido(c.field, c.old, estados),
+                        'nuevo':    _valor_pedido(c.field, c.new, estados),
+                    })
+            usuario = registro.history_user
+            eventos.append({
+                'registro': registro,
+                'tipo':     {'+': 'Pedido creado', '-': 'Pedido eliminado'}.get(
+                    registro.history_type, 'Cambio'),
+                'clave':    {'+': 'alta', '-': 'baja'}.get(registro.history_type, 'cambio'),
+                'usuario':  (usuario.get_full_name() or usuario.get_username())
+                            if usuario else 'Sistema',
+                'motivo':   registro.history_change_reason or '',
+                'cambios':  cambios,
+                'estado':   estados.get(registro.estado, registro.estado),
+            })
+        ctx.update({
+            'pedido':    pedido,
+            'items':     filas_snapshot(pedido.items_snapshot),
+            'eventos':   eventos,
+            'total':     pedido.history.count(),
+            'recortado': len(registros) > self.MAX_REGISTROS,
+            'volver':    f"{reverse('reportes:reporte_ventas')}?canal=online&estado=todos",
+        })
+        return ctx

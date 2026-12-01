@@ -6,7 +6,7 @@ Lectura: ListView y DetailView.
 
 # proveedores/views.py — agregar imports al inicio:
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.urls import reverse_lazy
 from django.views.generic import (
     CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -18,8 +18,10 @@ from django.views.generic import DetailView, ListView
 from .models import Proveedor
 
 
-class ProveedorListView(ListView):
+class ProveedorListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     """Lista paginada de proveedores activos."""
+
+    permission_required = 'proveedores.view_proveedor'
 
     model               = Proveedor
     template_name       = 'proveedores/lista.html'
@@ -30,8 +32,10 @@ class ProveedorListView(ListView):
         return Proveedor.objects.filter(activo=True).order_by('nombre')
 
 
-class ProveedorDetailView(DetailView):
+class ProveedorDetailView(LoginRequiredMixin, PermissionRequiredMixin, DetailView):
     """Detalle de un proveedor con sus productos asociados."""
+
+    permission_required = 'proveedores.view_proveedor'
 
     model               = Proveedor
     template_name       = 'proveedores/detalle.html'
@@ -49,8 +53,10 @@ class ProveedorDetailView(DetailView):
         )
         return ctx
 
-class ProveedorCreateView(LoginRequiredMixin, CreateView):
+class ProveedorCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
     """Formulario para crear un proveedor."""
+
+    permission_required = 'proveedores.add_proveedor'
 
     model         = Proveedor
     form_class    = ProveedorForm
@@ -66,8 +72,10 @@ class ProveedorCreateView(LoginRequiredMixin, CreateView):
         return response
 
 
-class ProveedorUpdateView(LoginRequiredMixin, UpdateView):
+class ProveedorUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
     """Formulario para editar un proveedor."""
+
+    permission_required = 'proveedores.change_proveedor'
 
     model         = Proveedor
     form_class    = ProveedorForm
@@ -84,8 +92,10 @@ class ProveedorUpdateView(LoginRequiredMixin, UpdateView):
         return response
 
 
-class ProveedorDeleteView(LoginRequiredMixin, DeleteView):
+class ProveedorDeleteView(LoginRequiredMixin, PermissionRequiredMixin, DeleteView):
     """Confirmación y borrado de un proveedor."""
+
+    permission_required = 'proveedores.delete_proveedor'
 
     model         = Proveedor
     template_name = 'proveedores/eliminar.html'

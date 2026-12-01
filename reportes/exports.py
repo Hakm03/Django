@@ -84,6 +84,7 @@ def filas_reporte(canal: str, queryset):
             items = filas_snapshot(obj.items_snapshot)
             productos = ', '.join(f"{i['nombre']} x{i['cantidad']}" for i in items)
             yield {
+                'pk':           obj.pk,
                 'folio':        obj.numero_pedido,
                 'fecha':        timezone.localtime(obj.fecha_pedido).strftime('%d/%m/%Y %H:%M'),
                 'fecha_dt':     obj.fecha_pedido,

@@ -8,14 +8,16 @@
     <span style="margin-left:auto;color:var(--clr-muted);font-size:.85rem;">
         {{ page_obj.paginator.count }} producto(s)
     </span>
-    {% if user.is_authenticated %}
+    {% if perms.productos.view_producto %}
         <a href="{% url 'productos:imprimir' %}" target="_blank" rel="noopener"
            class="btn-erp-primary">
             <svg class="erp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Vista previa
         </a>
+        {% if perms.productos.add_producto %}
         <a href="{% url 'productos:crear' %}" class="btn-erp-gold">
             + Nuevo producto
         </a>
+        {% endif %}
     {% endif %}
 </div>
 
@@ -29,7 +31,7 @@
             <th>Proveedor</th>
             <th>Precio</th>
             <th>Stock</th>
-            {% if user.is_authenticated %}<th>Acciones</th>{% endif %}
+            {% if perms.productos.change_producto or perms.productos.delete_producto %}<th>Acciones</th>{% endif %}
         </tr>
     </thead>
     <tbody>
@@ -54,12 +56,12 @@
                     <span class="badge-erp-active">{{ p.stock }}</span>
                 {% endif %}
             </td>
-            {% if user.is_authenticated %}
+            {% if perms.productos.change_producto or perms.productos.delete_producto %}
             <td>
-                <a href="{% url 'productos:editar' p.pk %}"
-                   class="btn-erp-primary btn-erp-sm">Editar</a>
-                <a href="{% url 'productos:eliminar' p.pk %}"
-                   class="btn-erp-danger btn-erp-sm">Eliminar</a>
+                {% if perms.productos.change_producto %}<a href="{% url 'productos:editar' p.pk %}"
+                   class="btn-erp-primary btn-erp-sm">Editar</a>{% endif %}
+                {% if perms.productos.delete_producto %}<a href="{% url 'productos:eliminar' p.pk %}"
+                   class="btn-erp-danger btn-erp-sm">Eliminar</a>{% endif %}
             </td>
             {% endif %}
         </tr>

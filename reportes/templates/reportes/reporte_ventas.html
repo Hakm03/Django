@@ -112,22 +112,12 @@
 
 <!-- Exportar (conserva los filtros) + resumen -->
 <div class="rep-acciones">
+    {# Exportar (PDF, Excel, CSV) e Imprimir viven dentro de la vista previa. #}
     <a href="{% url 'reportes:vista_previa' %}?{{ qs_filtros }}" target="_blank" rel="noopener"
-       class="btn-erp-primary">👁 Vista previa</a>
-    <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=excel"
-       class="btn-erp-gold">📊 Excel</a>
-    {% if total_filtrado <= max_filas_pdf %}
-        <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=pdf"
-           class="btn-erp-primary">📄 PDF</a>
-    {% endif %}
-    <a href="{% url 'reportes:exportar' %}?{{ qs_filtros }}&formato=csv"
-       class="btn-erp-primary">🧾 CSV</a>
+       class="btn-erp-gold" title="Ver, imprimir o exportar en PDF, Excel o CSV">
+        👁 Vista previa · Exportar
+    </a>
     <button type="button" class="btn-erp-primary btn-correo" data-abre-correo>✉️ Enviar por correo</button>
-    {% if total_filtrado > max_filas_pdf %}
-        <span class="rep-nota" title="El PDF admite hasta {{ max_filas_pdf }} registros">
-            PDF disponible hasta {{ max_filas_pdf }} registros
-        </span>
-    {% endif %}
     {% if total_filtrado > umbral_async %}
         <span class="rep-nota">⏳ Más de {{ umbral_async }} registros: Excel y PDF se generan en
             segundo plano y te avisaremos por correo.</span>
@@ -167,7 +157,11 @@
     <tbody>
         {% for f in filas %}
         <tr>
-            <td style="font-weight:600;">{{ f.folio }}</td>
+            <td style="font-weight:600;">
+                {% if canal == 'online' %}
+                    <a href="{% url 'reportes:historial_pedido' f.pk %}" title="Ver el historial del pedido">{{ f.folio }}</a>
+                {% else %}{{ f.folio }}{% endif %}
+            </td>
             <td style="white-space:nowrap;">{{ f.fecha }}</td>
             <td>{{ f.cliente }}</td>
             <td style="font-size:.85rem;color:var(--clr-muted);">{{ f.productos }}</td>
@@ -230,7 +224,9 @@
         <tbody>
             {% for f in pendientes.filas %}
             <tr>
-                <td style="font-weight:600;">{{ f.folio }}</td>
+                <td style="font-weight:600;">
+                    <a href="{% url 'reportes:historial_pedido' f.pk %}" title="Ver el historial del pedido">{{ f.folio }}</a>
+                </td>
                 <td style="white-space:nowrap;">{{ f.fecha }}</td>
                 <td>{{ f.cliente }}</td>
                 <td>

@@ -5,7 +5,7 @@
 {% block content %}
 <div class="erp-page-title">
     <h2>👤 {{ cliente.nombre }}</h2>
-    {% if user.is_authenticated %}
+    {% if perms.clientes.change_cliente %}
         <a href="{% url 'clientes:editar' cliente.pk %}"
            class="btn-erp-gold ms-auto">Editar</a>
     {% endif %}

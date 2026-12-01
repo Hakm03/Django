@@ -115,8 +115,10 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.SessionAuthentication',   # para el navegador
         'rest_framework.authentication.TokenAuthentication',     # para clientes externos
     ],
+    # Registro abierto → no basta con estar autenticado: permisos de modelo.
+    # productos/categorías sobrescriben esto con lectura pública (catálogo).
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+        'core.permisos.PermisosDeModelo',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,

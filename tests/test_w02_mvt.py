@@ -7,6 +7,7 @@ Resultado esperado:
     Ran 12 tests in X.XXXs
     OK
 """
+from tests.permisos import dar_permisos_gerente, usuario_gerente
 from django.test import TestCase
 from django.urls import reverse
 
@@ -33,18 +34,21 @@ class TemplatesRenderTest(TestCase):
 
     def test_clientes_usa_template_correcto(self):
         """La vista de clientes debe usar clientes/lista.html."""
+        self.client.force_login(usuario_gerente())
         response = self.client.get(reverse('clientes:lista'))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'clientes/lista.html')
 
     def test_proveedores_usa_template_correcto(self):
         """La vista de proveedores debe usar proveedores/lista.html."""
+        self.client.force_login(usuario_gerente())
         response = self.client.get(reverse('proveedores:lista'))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'proveedores/lista.html')
 
     def test_ventas_usa_template_correcto(self):
         """La vista de ventas debe usar ventas/lista.html."""
+        self.client.force_login(usuario_gerente())
         response = self.client.get(reverse('ventas:lista'))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'ventas/lista.html')
