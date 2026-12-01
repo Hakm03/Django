@@ -43,3 +43,13 @@ completa para la entrega final.
 | 7 tests de integración (compra completa, rechazo, monto alterado, venta interna, precio, correo, cuenta nueva) | ✅ W22 |
 | 15 tests dirigidos a brechas reales (carrito, webhook, exportación, CRUD) | ✅ W22 |
 | Segunda corrida: **93.5 %** · 499 tests OK (6 skipped) | ✅ W22 |
+
+## Sprint Backlog — actualización W23
+
+| Tarea | Estado |
+|---|---|
+| django-debug-toolbar 5.2.0 solo en desarrollo (`DEBUG_TOOLBAR_ACTIVA`, rutas condicionadas) | ✅ W23 |
+| Medición de 25 vistas con 1 y 21 registros (`auditoria_rendimiento_w23.md`) | ✅ W23 |
+| Fix N+1: lista de ventas (24 → 5 consultas) | ✅ W23 |
+| Fix N+1: admin de productos (74 → 11) y admin de ventas (31 → 11) | ✅ W23 |
+| Tests de presupuesto de consultas y de toolbar apagada | ✅ W23 |

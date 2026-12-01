@@ -370,3 +370,20 @@ else:
 # ── DJANGO-SIMPLE-HISTORY (W21) ────────────────────────────────────────────
 # Solo auditoría: sin botón «Revertir» en el admin.
 SIMPLE_HISTORY_REVERT_DISABLED = True
+
+# ── DJANGO-DEBUG-TOOLBAR (W23) — SOLO DESARROLLO ──────────────────────────
+# Se activa únicamente si: DEBUG=True, el paquete está instalado
+# (requirements-dev.txt, que Render NO instala) y no se están corriendo
+# tests. Así nunca llega a producción aunque settings_prod herede este archivo.
+import importlib.util
+
+DEBUG_TOOLBAR_ACTIVA = (
+    DEBUG
+    and 'test' not in sys.argv
+    and importlib.util.find_spec('debug_toolbar') is not None
+)
+if DEBUG_TOOLBAR_ACTIVA:
+    INSTALLED_APPS += ['debug_toolbar']
+    # Va lo más arriba posible, pero después de lo que codifica la respuesta.
+    MIDDLEWARE.insert(0, 'debug_toolbar.middleware.DebugToolbarMiddleware')
+    INTERNAL_IPS = ['127.0.0.1', 'localhost']

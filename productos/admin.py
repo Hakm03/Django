@@ -31,6 +31,7 @@ class ProductoAdmin(SimpleHistoryAdmin):
     readonly_fields = ['creado', 'imagen_preview_grande']
     date_hierarchy  = 'creado'
     ordering        = ['nombre']
+    list_select_related = ['categoria', 'proveedor']   # W23: sin N+1 en la lista
     actions         = ['enviar_alerta_stock']
 
     @admin.display(description='Imagen')

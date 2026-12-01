@@ -39,10 +39,11 @@ class VentaListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     paginate_by         = 20
 
     def get_queryset(self):
-        """Pre-carga cliente para evitar N+1 en la tabla de ventas."""
+        """Pre-carga cliente y líneas (W23: venta.total ya no hace 1 consulta por fila)."""
         return (
             Venta.objects
             .select_related('cliente')
+            .prefetch_related('detalles')
             .order_by('-fecha')
         )
 

@@ -28,6 +28,11 @@ class VentaAdmin(admin.ModelAdmin):
     readonly_fields = ['fecha']
     inlines         = [DetalleVentaInline]
     date_hierarchy  = 'fecha'
+    list_select_related = ['cliente']          # W23: sin N+1 en la lista
+
+    def get_queryset(self, request):
+        # W23: total_admin suma las líneas; se precargan en una sola consulta.
+        return super().get_queryset(request).prefetch_related('detalles')
 
     @admin.display(description='Total ($)')
     def total_admin(self, obj: Venta) -> str:
