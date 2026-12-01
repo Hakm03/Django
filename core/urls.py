@@ -37,3 +37,8 @@ urlpatterns = [
     path('ventas/',      include('ventas.urls',      namespace='ventas')),
     path('reportes/',    include('reportes.urls',    namespace='reportes')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# W23: panel de depuración (solo si settings lo activó: DEBUG y paquete instalado)
+if getattr(settings, 'DEBUG_TOOLBAR_ACTIVA', False):
+    from debug_toolbar.toolbar import debug_toolbar_urls
+    urlpatterns += debug_toolbar_urls()

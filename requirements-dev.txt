@@ -1,0 +1,11 @@
+# requirements-dev.txt — SOLO desarrollo y pruebas (Render no lo instala).
+# Instalar con:  pip install -r requirements-dev.txt
+-r requirements.txt
+
+# W22: cobertura y datos de prueba
+coverage==7.8.2
+factory-boy==3.3.3
+Faker==37.12.0
+
+# W23: panel de rendimiento (solo con DEBUG=True, nunca en produccion)
+django-debug-toolbar==5.2.0
